@@ -1,51 +1,33 @@
-import { requireAuth } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { GoalsManagerClient } from "@/components/goals/GoalsManagerClient";
+import { requireAuth } from "@/lib/auth";
+import { db } from "@/lib/db";
 
-export const metadata = {
-  title: "Goals - TipJar Dashboard",
-};
+export const metadata = { title: "Goals" };
 
 export default async function DashboardGoalsPage() {
   const session = await requireAuth();
-
-  const user = await db.user.findUnique({
-    where: { id: session.id },
-    include: {
-      profile: true,
-      goals: {
-        orderBy: { createdAt: "desc" },
-      },
-    },
-  });
-
-  const currency = user?.profile?.currency || "ETB";
-
-  const formattedGoals = (user?.goals || []).map((g) => ({
-    id: g.id,
-    title: g.title,
-    description: g.description,
-    targetAmount: g.targetAmount,
-    currentAmount: g.currentAmount,
-    currency: g.currency,
-    deadline: g.deadline ? g.deadline.toISOString() : null,
-    imageUrl: g.imageUrl,
-    status: g.status,
-    createdAt: g.createdAt.toISOString(),
-  }));
+  const [profile, goals] = await Promise.all([
+    db.profile.findUniqueOrThrow({ where: { userId: session.id } }),
+    db.goal.findMany({ where: { userId: session.id }, orderBy: { createdAt: "desc" } }),
+  ]);
 
   return (
-    <div className="flex-1 space-y-6 pb-16">
-      <DashboardHeader
-        user={{ name: user?.name || session.name, username: user?.profile?.username || null }}
-        title="Creator Goals"
-        description="Set, track, and accomplish project and equipment milestones"
+    <>
+      <DashboardHeader title="Goals" />
+      <GoalsManagerClient
+        currency={profile.currency}
+        goals={goals.map((g) => ({
+          id: g.id,
+          title: g.title,
+          description: g.description,
+          target: Number(g.targetAmount),
+          current: Number(g.currentAmount),
+          currency: g.currency,
+          deadline: g.deadline?.toISOString() ?? null,
+          status: g.status,
+        }))}
       />
-
-      <div className="px-6 max-w-7xl">
-        <GoalsManagerClient goals={formattedGoals} currency={currency} />
-      </div>
-    </div>
+    </>
   );
 }

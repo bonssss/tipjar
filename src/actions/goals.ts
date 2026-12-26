@@ -6,8 +6,8 @@ import { GoalSchema } from "@/lib/validations/goal";
 import { revalidatePath } from "next/cache";
 
 export async function createGoalAction(data: unknown) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
     const validated = GoalSchema.safeParse(data);
 
     if (!validated.success) {
@@ -17,19 +17,19 @@ export async function createGoalAction(data: unknown) {
       };
     }
 
-    const { title, description, targetAmount, currency, deadline, imageUrl, status } =
+    const { title, description, targetAmount, deadline, status } =
       validated.data;
 
-    const goal = await db.goal.create({
+    const profile = await db.profile.findUnique({ where: { userId: session.id } });
+    await db.goal.create({
       data: {
         userId: session.id,
         title,
         description: description || null,
         targetAmount,
-        currency: currency || "ETB",
+        currency: profile?.currency || "ETB",
         deadline: deadline ? new Date(deadline) : null,
-        imageUrl: imageUrl || null,
-        status: status || "ACTIVE",
+        status,
       },
     });
 
@@ -39,7 +39,7 @@ export async function createGoalAction(data: unknown) {
       revalidatePath(`/tip/${session.username}`);
     }
 
-    return { success: true, goal };
+    return { success: true };
   } catch (err: unknown) {
     console.error("Create goal error:", err);
     return { success: false, error: "Failed to create goal" };
@@ -47,8 +47,8 @@ export async function createGoalAction(data: unknown) {
 }
 
 export async function updateGoalAction(goalId: string, data: unknown) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
     const validated = GoalSchema.safeParse(data);
 
     if (!validated.success) {
@@ -66,18 +66,16 @@ export async function updateGoalAction(goalId: string, data: unknown) {
       return { success: false, error: "Goal not found or unauthorized" };
     }
 
-    const { title, description, targetAmount, currency, deadline, imageUrl, status } =
+    const { title, description, targetAmount, deadline, status } =
       validated.data;
 
-    const goal = await db.goal.update({
+    await db.goal.update({
       where: { id: goalId },
       data: {
         title,
         description: description || null,
         targetAmount,
-        currency: currency || "ETB",
         deadline: deadline ? new Date(deadline) : null,
-        imageUrl: imageUrl || null,
         status,
       },
     });
@@ -88,7 +86,7 @@ export async function updateGoalAction(goalId: string, data: unknown) {
       revalidatePath(`/tip/${session.username}`);
     }
 
-    return { success: true, goal };
+    return { success: true };
   } catch (err: unknown) {
     console.error("Update goal error:", err);
     return { success: false, error: "Failed to update goal" };
@@ -96,8 +94,8 @@ export async function updateGoalAction(goalId: string, data: unknown) {
 }
 
 export async function deleteGoalAction(goalId: string) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
 
     const existing = await db.goal.findUnique({
       where: { id: goalId },

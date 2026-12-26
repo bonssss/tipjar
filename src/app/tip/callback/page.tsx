@@ -1,134 +1,102 @@
-import * as React from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, RefreshCw } from "lucide-react";
-import { processPaymentAction } from "@/actions/tips";
-import { Button } from "@/components/ui/button";
-import { CallbackConfetti } from "./CallbackConfetti";
+import { MessagePage } from "@/components/shared/message-page";
 import { TipReceiptCard } from "@/components/tip/TipReceiptCard";
+import { buttonVariants } from "@/components/ui/button";
+import { db } from "@/lib/db";
+import { isChapaTestMode } from "@/lib/payments/chapa-provider";
+import { verifyByReference } from "@/lib/payments/settle";
+import { CallbackConfetti } from "./CallbackConfetti";
 
-export const metadata = {
-  title: "Payment Receipt - TipJar",
-};
+export const metadata = { title: "Your tip", robots: { index: false } };
 
-interface CallbackPageProps {
-  searchParams: Promise<{
-    tx_ref?: string;
-    trx_ref?: string;
-    reference?: string;
-    status?: string;
-    transaction_id?: string;
-  }>;
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function TipCallbackPage({ searchParams }: CallbackPageProps) {
+export default async function TipCallbackPage({ searchParams }: Props) {
+  // Only the reference is used. A "status" in the address proves nothing.
   const params = await searchParams;
-  const tx_ref = params.tx_ref || params.trx_ref || params.reference;
+  const ref = [params.tx_ref, params.trx_ref, params.reference].find((v) => typeof v === "string" && v) as
+    | string
+    | undefined;
 
-  if (!tx_ref) {
+  const verified = ref ? await verifyByReference(ref) : null;
+  const payment = verified
+    ? await db.payment.findUnique({
+        where: { transactionReference: ref },
+        include: { tip: { include: { goal: true, recipient: { include: { profile: true } } } } },
+      })
+    : null;
+
+  if (!payment || !verified) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-        <div className="max-w-md w-full rounded-3xl border border-border bg-card p-8 text-center space-y-4 shadow-sm">
-          <div className="h-14 w-14 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
-            <AlertCircle className="h-7 w-7" />
-          </div>
-          <h1 className="text-2xl font-black text-foreground">Missing Transaction Reference</h1>
-          <p className="text-sm text-muted-foreground">
-            No transaction reference was provided by the payment gateway callback.
-          </p>
-          <div className="pt-4">
-            <Link href="/">
-              <Button variant="default" className="w-full">
-                Return to Home
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+      <MessagePage
+        title="We can't find that payment"
+        actions={<Link href="/" className={buttonVariants()}>Go to the home page</Link>}
+      >
+        Open the link you were sent after paying. If money left your account, contact the person you tipped.
+      </MessagePage>
     );
   }
 
-  // Verify payment on server (if Chapa redirected with status=success, confirm success)
-  const isChapaSuccessParam = params.status?.toLowerCase() === "success";
-  const verification = await processPaymentAction({
-    transactionReference: tx_ref,
-    simulateOutcome: isChapaSuccessParam ? "SUCCESS" : undefined,
-  });
+  const { tip } = payment;
+  const profile = tip.recipient.profile;
+  const creatorName = profile?.displayName ?? tip.recipient.name;
+  const back = profile ? `/tip/${profile.username}` : "/";
 
-  const isSuccess = verification.success && verification.status === "COMPLETED";
+  if (verified.status === "PENDING") {
+    return (
+      <MessagePage
+        title="Waiting for Chapa"
+        actions={
+          <>
+            {/* A plain link, so the server checks again */}
+            <a href={`/tip/callback?tx_ref=${encodeURIComponent(payment.transactionReference)}`} className={buttonVariants()}>
+              Check again
+            </a>
+            <Link href={back} className={buttonVariants({ variant: "outline" })}>
+              Back to {creatorName}
+            </Link>
+          </>
+        }
+      >
+        Your payment isn&apos;t confirmed yet. If you finished paying, it usually takes a minute.
+      </MessagePage>
+    );
+  }
+
+  if (verified.status === "FAILED") {
+    return (
+      <MessagePage
+        title="The payment didn't go through"
+        actions={<Link href={back} className={buttonVariants({ variant: "ink" })}>Try again</Link>}
+      >
+        Nothing was sent to {creatorName}.
+      </MessagePage>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4 py-12">
-      {isSuccess && <CallbackConfetti />}
-
-      {isSuccess ? (
-        <TipReceiptCard
-          receipt={{
-            transactionReference: verification.transactionReference || tx_ref,
-            chapaReference: verification.chapaReference,
-            amount: verification.amount || 0,
-            charge: verification.charge,
-            currency: verification.currency || "ETB",
-            status: verification.status || "COMPLETED",
-            paidAt: verification.paidAt || new Date().toISOString(),
-            creatorName: verification.creatorName || "Creator",
-            creatorUsername: verification.creatorUsername,
-            creatorAvatarUrl: verification.creatorAvatarUrl,
-            supporterName: verification.supporterName,
-            supporterPhone: verification.supporterPhone,
-            supporterEmail: verification.supporterEmail,
-            tipMessage: verification.tipMessage,
-            paymentMethod: verification.paymentMethod,
-            provider: verification.provider,
-            goalTitle: verification.goalTitle,
-            merchantName: verification.merchantName,
-            merchantTin: verification.merchantTin,
-            merchantPhone: verification.merchantPhone,
-            merchantAddress: verification.merchantAddress,
-          }}
-        />
-      ) : (
-        <div className="max-w-md w-full rounded-3xl border border-border bg-card p-6 sm:p-8 text-center shadow-lg space-y-6">
-          <div className="h-16 w-16 rounded-3xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 flex items-center justify-center mx-auto">
-            <AlertCircle className="h-9 w-9" />
-          </div>
-
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-black text-foreground">Payment Pending or Incomplete</h1>
-            <p className="text-sm text-muted-foreground">
-              {verification.message ||
-                "Your payment could not be confirmed immediately or was declined."}
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-muted border border-border p-4 text-xs font-mono text-muted-foreground break-all">
-            Reference: {tx_ref}
-          </div>
-
-          <div className="space-y-2 pt-2">
-            <Link href={`/tip/callback?tx_ref=${tx_ref}`} className="block">
-              <Button variant="default" className="w-full font-semibold gap-2">
-                <RefreshCw className="h-4 w-4" />
-                <span>Re-check Verification</span>
-              </Button>
-            </Link>
-
-            {verification.creatorUsername ? (
-              <Link href={`/tip/${verification.creatorUsername}`} className="block">
-                <Button variant="outline" className="w-full font-semibold gap-2">
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Back to @{verification.creatorUsername}&apos;s Page</span>
-                </Button>
-              </Link>
-            ) : (
-              <Link href="/" className="block">
-                <Button variant="outline" className="w-full font-semibold">
-                  Return to Home
-                </Button>
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+    <main className="min-h-dvh bg-hot px-4 py-8 text-ink print:min-h-0 print:bg-white print:py-0">
+      {verified.status === "COMPLETED" && <CallbackConfetti />}
+      <TipReceiptCard
+        receipt={{
+          reference: payment.transactionReference,
+          providerReference: payment.providerReference,
+          amount: Number(payment.amount),
+          currency: payment.currency,
+          refunded: verified.status === "REFUNDED",
+          paidAt: (payment.paidAt ?? payment.updatedAt).toISOString(),
+          creatorName,
+          backHref: back,
+          supporterName: tip.isAnonymous ? null : tip.supporterName,
+          message: tip.message,
+          thankYou: profile?.customTipMessage ?? null,
+          method: payment.paymentMethod,
+          goalTitle: tip.goal?.title ?? null,
+          testMode: payment.provider !== "CHAPA" || isChapaTestMode(),
+        }}
+      />
+    </main>
   );
 }

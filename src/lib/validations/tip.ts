@@ -1,24 +1,20 @@
 import { z } from "zod";
 
+export const MAX_TIP = 100_000;
+
+// Currency and payment provider are deliberately absent: the server decides both.
 export const CreateTipSchema = z.object({
-  recipientUsername: z.string().min(1, "Recipient is required"),
-  amount: z.coerce.number().positive("Amount must be greater than 0"),
-  currency: z.string().default("ETB"),
-  supporterName: z.string().max(60, "Name is too long").optional().or(z.literal("")).nullable(),
-  supporterEmail: z.string().email("Invalid email").optional().or(z.literal("")).nullable(),
-  message: z.string().max(500, "Message cannot exceed 500 characters").optional().or(z.literal("")).nullable(),
+  recipientUsername: z.string().min(1, "Recipient is required").toLowerCase(),
+  amount: z.coerce
+    .number()
+    .min(1, "The smallest tip is 1")
+    .max(MAX_TIP, `The largest tip is ${MAX_TIP.toLocaleString("en-US")}`)
+    .transform((n) => Math.round(n * 100) / 100),
+  supporterName: z.string().trim().max(60, "Name is too long").optional(),
+  supporterEmail: z.string().trim().email("Check the email address").optional().or(z.literal("")),
+  message: z.string().trim().max(500, "Message cannot exceed 500 characters").optional(),
   isAnonymous: z.boolean().default(false),
-  goalId: z.string().optional().or(z.literal("")).nullable(),
-  paymentMethod: z.string().default("Chapa"),
+  goalId: z.string().optional(),
 });
 
-export type CreateTipInput = z.infer<typeof CreateTipSchema>;
-
-export const ProcessPaymentSchema = z.object({
-  tipId: z.string().optional(),
-  transactionReference: z.string().min(1),
-  simulateOutcome: z.enum(["SUCCESS", "FAILED"]).optional(),
-  provider: z.string().optional(),
-});
-
-export type ProcessPaymentInput = z.infer<typeof ProcessPaymentSchema>;
+export const ReferenceSchema = z.string().min(1).max(64);

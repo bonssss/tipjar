@@ -1,122 +1,67 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-interface DialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  children: React.ReactNode;
-  className?: string;
-}
-
-export function Dialog({ open, onOpenChange, children }: DialogProps) {
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  React.useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onOpenChange(false);
-    };
-    if (open) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [open, onOpenChange]);
-
-  if (!open || !mounted) return null;
-
-  const content = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm transition-opacity"
-        onClick={() => onOpenChange(false)}
-        aria-hidden="true"
-      />
-      {/* Centered Modal Container */}
-      <div className="relative z-[101] w-full max-w-md my-auto flex items-center justify-center">
-        {children}
-      </div>
-    </div>
-  );
-
-  return createPortal(content, document.body);
-}
-
-export function DialogContent({
+/** Built on the native dialog element: focus stays inside and Escape closes it. */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
   children,
   className,
-  onClose,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
   children: React.ReactNode;
   className?: string;
-  onClose?: () => void;
 }) {
+  const ref = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
+
   return (
-    <div
+    <dialog
+      ref={ref}
+      aria-labelledby={titleId}
+      onClose={() => onOpenChange(false)}
+      onClick={(e) => e.target === e.currentTarget && onOpenChange(false)}
       className={cn(
-        "relative w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl text-slate-900 dark:text-slate-100 max-h-[88vh] overflow-y-auto",
+        "m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl bg-card p-0 text-foreground backdrop:bg-[#1b071a]/60",
         className
       )}
     >
-      {onClose && (
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          <X className="h-4 w-4" />
-          <span className="sr-only">Close</span>
-        </button>
+      {open && (
+        <div className="p-6">
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <h2 id={titleId} className="text-2xl font-bold">
+                {title}
+              </h2>
+              {description && <p className="mt-1 text-muted-foreground">{description}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              aria-label="Close"
+              className="-mt-1 -mr-1 cursor-pointer rounded-lg p-2 hover:bg-muted"
+            >
+              <X className="size-5" />
+            </button>
+          </div>
+          {children}
+        </div>
       )}
-      {children}
-    </div>
-  );
-}
-
-export function DialogHeader({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn("flex flex-col space-y-1.5 text-center sm:text-left mb-5", className)}
-      {...props}
-    />
-  );
-}
-
-export function DialogTitle({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLHeadingElement>) {
-  return (
-    <h2
-      className={cn("text-xl font-bold leading-none tracking-tight text-slate-900 dark:text-white", className)}
-      {...props}
-    />
-  );
-}
-
-export function DialogDescription({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p
-      className={cn("text-sm text-slate-500 dark:text-slate-400 leading-relaxed mt-1", className)}
-      {...props}
-    />
+    </dialog>
   );
 }

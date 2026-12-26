@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import {
+  NotificationSchema,
   ProfileUpdateSchema,
   TipSettingsSchema,
   SocialLinkSchema,
@@ -10,8 +11,8 @@ import {
 import { revalidatePath } from "next/cache";
 
 export async function updateProfileAction(data: unknown) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
     const validated = ProfileUpdateSchema.safeParse(data);
 
     if (!validated.success) {
@@ -36,26 +37,25 @@ export async function updateProfileAction(data: unknown) {
       return { success: false, error: "This username is already taken by another creator" };
     }
 
-    await db.profile.update({
-      where: { userId: session.id },
-      data: {
-        username,
-        displayName,
-        bio,
-        avatarUrl,
-        location,
-        website,
-        github,
-        linkedin,
-        twitter,
-      },
-    });
+    await db.$transaction([
+      db.profile.update({
+        where: { userId: session.id },
+        data: {
+          username,
+          displayName,
+          bio,
+          avatarUrl,
+          location,
+          website,
+          github: github?.replace(/^@/, "") || null,
+          linkedin: linkedin?.replace(/^@/, "") || null,
+          twitter: twitter?.replace(/^@/, "") || null,
+        },
+      }),
+      db.user.update({ where: { id: session.id }, data: { name: displayName } }),
+    ]);
 
-    await db.user.update({
-      where: { id: session.id },
-      data: { name: displayName },
-    });
-
+    if (session.username && session.username !== username) revalidatePath(`/tip/${session.username}`);
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/profile");
     revalidatePath(`/tip/${username}`);
@@ -68,8 +68,8 @@ export async function updateProfileAction(data: unknown) {
 }
 
 export async function updateTipSettingsAction(data: unknown) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
     const validated = TipSettingsSchema.safeParse(data);
 
     if (!validated.success) {
@@ -101,8 +101,8 @@ export async function updateTipSettingsAction(data: unknown) {
 }
 
 export async function addSocialLinkAction(data: unknown) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
     const validated = SocialLinkSchema.safeParse(data);
 
     if (!validated.success) {
@@ -117,6 +117,9 @@ export async function addSocialLinkAction(data: unknown) {
     });
 
     if (!profile) return { success: false, error: "Profile not found" };
+
+    const count = await db.socialLink.count({ where: { profileId: profile.id } });
+    if (count >= 12) return { success: false, error: "You can add up to 12 links" };
 
     const link = await db.socialLink.create({
       data: {
@@ -138,8 +141,8 @@ export async function addSocialLinkAction(data: unknown) {
 }
 
 export async function deleteSocialLinkAction(linkId: string) {
+  const session = await requireAuth();
   try {
-    const session = await requireAuth();
 
     const link = await db.socialLink.findUnique({
       where: { id: linkId },
@@ -162,4 +165,12 @@ export async function deleteSocialLinkAction(linkId: string) {
     console.error("Delete link error:", err);
     return { success: false, error: "Failed to delete link" };
   }
+}
+
+export async function updateNotificationsAction(data: unknown) {
+  const session = await requireAuth();
+  const validated = NotificationSchema.safeParse(data);
+  if (!validated.success) return { success: false, error: "Invalid preferences" };
+  await db.user.update({ where: { id: session.id }, data: validated.data });
+  return { success: true };
 }

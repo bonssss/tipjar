@@ -3,57 +3,39 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.99] cursor-pointer select-none",
+  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl font-bold whitespace-nowrap transition-[background-color,box-shadow,transform] duration-150 select-none disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary hover:bg-emerald-700 dark:hover:bg-emerald-600 text-primary-foreground font-semibold shadow-sm transition-all",
-        emerald:
-          "bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm",
-        destructive:
-          "bg-destructive hover:opacity-90 text-destructive-foreground font-semibold",
-        outline:
-          "border border-border bg-card text-foreground hover:bg-muted font-medium",
-        secondary:
-          "bg-muted text-foreground hover:bg-border/60 font-medium",
-        ghost:
-          "text-muted-foreground hover:text-foreground hover:bg-muted font-medium",
-        link:
-          "text-primary underline-offset-4 hover:underline p-0 h-auto font-medium",
-        glow:
-          "bg-primary hover:bg-emerald-700 text-primary-foreground font-bold shadow-sm shadow-emerald-500/20",
+        default: "bg-primary text-primary-foreground hover:bg-primary/88",
+        // Only for actions that move money or lead to it.
+        tip: "bg-hot text-ink hover:bg-[#ff6d52] active:scale-[0.98]",
+        // For poster-coloured backgrounds, where the theme colours don't apply
+        ink: "bg-ink text-white hover:bg-[#4a1a46] active:scale-[0.98]",
+        outline: "border-2 border-foreground/80 bg-transparent text-foreground hover:bg-muted",
+        secondary: "bg-muted text-foreground hover:bg-border",
+        ghost: "text-foreground hover:bg-muted",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/88",
       },
       size: {
-        default: "h-11 px-5 py-2.5",
-        sm: "h-9 rounded-lg px-3.5 text-xs",
-        lg: "h-12 rounded-xl px-6 text-base font-semibold",
-        icon: "h-10 w-10 p-0 rounded-xl",
+        sm: "h-10 px-3.5 text-sm",
+        default: "h-11 px-5 text-base",
+        lg: "h-14 px-7 text-lg",
+        icon: "size-10",
       },
     },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
+    defaultVariants: { variant: "default", size: "default" },
   }
 );
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
-}
+    VariantProps<typeof buttonVariants> {}
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => {
-    return (
-      <button
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    );
-  }
+  ({ className, variant, size, ...props }, ref) => (
+    <button ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+  )
 );
 Button.displayName = "Button";
 

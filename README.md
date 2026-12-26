@@ -1,121 +1,76 @@
-# ☕ TipJar - Modern Full-Stack Tipping Platform
+# Tiply
 
-TipJar is a production-quality full-stack creator tipping platform built with **Next.js App Router**, **TypeScript**, **Tailwind CSS**, **Prisma ORM**, and **PostgreSQL**.
+Get tipped for what you're good at. Creators share a page or QR code, supporters pay in birr through Chapa, and creators request payouts of their balance.
 
----
+Built with Next.js 16 (App Router, Server Actions), TypeScript, Tailwind CSS 4, Prisma and PostgreSQL.
 
-## 🌟 Key Features
+## Run it locally
 
-### 1. 🎨 Polished SaaS Landing Page
-- Hero section with live preview mockup
-- Step-by-step "How It Works" guide
-- Feature breakdown
-- Creator showcase with 1-click tip access to live profiles
-- Responsive design with dark/light mode aesthetic
+1. `npm install`
+2. `cp .env.example .env`, then set `DATABASE_URL` and `AUTH_SECRET` (`openssl rand -base64 48`). Set `PAYMENTS_MOCK="true"` to pay on a fake checkout instead of Chapa.
+3. `npm run prisma:deploy` creates the tables.
+4. `npm run prisma:seed` adds demo data. **It deletes everything in the database first**, so it only runs against localhost.
+5. `npm run dev`, then open http://localhost:3000
 
-### 2. 🔐 Secure Authentication & Session Management
-- Fast email & password registration with unique `@username` handle reservation
-- JWT session cookies via `jose` and `bcryptjs` password hashing
-- Protected dashboard routes with server-side authorization
-- Change password & account management
+### Testing with Chapa
 
-### 3. 📱 Public Creator Tipping Pages (`/tip/[username]`)
-- Dynamic creator profile (avatar, bio, location, verified badge, social links)
-- Predefined quick amounts (e.g. 50 ETB, 100 ETB, 200 ETB, 500 ETB)
-- Pre-selected amount via URL parameter (`/tip/bonsa?amount=200`)
-- Custom amount input
-- Optional supporter message and anonymous tipping toggle
-- Active creator goal progress tracker
-- Live Supporter Wall displaying recent completed tips
-- QR Code generation & instant PNG download
-- One-click copy link sharing
+Chapa only sends people back to `https://` addresses, so use `npm run dev:https` and open https://localhost:3000. The certificate is made on your machine, so the browser warns once: choose Advanced, then Proceed. Chapa's webhooks can't reach localhost; the return page and the dashboard check the payment instead.
 
-### 4. 💳 Mock Payment System Abstraction
-- Pluggable `IPaymentProvider` architecture:
-  ```typescript
-  interface IPaymentProvider {
-    initiatePayment(params: InitiatePaymentParams): Promise<PaymentInitiationResult>;
-    getPaymentStatus(transactionReference: string): Promise<PaymentStatus>;
-    verifyPayment(params: VerifyPaymentParams): Promise<PaymentVerificationResult>;
-  }
-  ```
-- `MockPaymentProvider` simulating pending, success, and declined states
-- Unique transaction reference generator (e.g., `TJ-MOCK-XXXX-XXXX`)
-- Server-side verification and atomic database updates
-- Automatic goal progress calculation when tips complete
+Demo accounts, all with the password `password123`:
 
-### 5. 📊 Creator Dashboard & Analytics
-- KPI statistics: Lifetime tips received, Month-to-date total, Total unique supporters, Average tip size
-- Recharts visualizations:
-  - Daily revenue trend area chart
-  - Monthly revenue bar chart
-  - Tip size distribution breakdown
-  - Supporter privacy ratio (Public vs Anonymous)
-  - Payment method channels breakdown
-- Transaction history table with search, status filters, date sorting, and CSV export
-- Goal creation & milestone tracking
+| Email | Page |
+|---|---|
+| `bonsa@example.com` | `/tip/bonsa` |
+| `sara@example.com` | `/tip/sara` |
+| `mina@example.com` | `/tip/mina` |
 
----
+### Upgrading a database made with `prisma db push`
 
-## 🛠️ Tech Stack
+Back it up, then mark the original tables as already created and apply the rest:
 
-- **Framework**: Next.js 16 (App Router, Server Actions, Server Components)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS, Class Variance Authority, clsx, tailwind-merge
-- **Database**: PostgreSQL with Prisma ORM
-- **Validation**: Zod
-- **Charts**: Recharts
-- **Payment Gateway**: Chapa (Live/Test Mode supporting Telebirr, CBE Birr, Bank Cards) & Mock Sandbox
-- **Icons**: Lucide React
-- **QR Code**: qrcode
-- **Confetti**: canvas-confetti
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone / Navigate to directory
 ```bash
-cd tipjar
+npx prisma migrate resolve --applied 0_init
+npm run prisma:deploy
 ```
 
-### 2. Configure Environment Variables
-Ensure `.env` contains your PostgreSQL database URL:
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/tipjar?schema=public"
-AUTH_SECRET="tipjar-ultra-secure-jwt-secret-key-32-chars-minimum-2026"
-NEXT_PUBLIC_APP_URL="http://localhost:3000"
+## Going live
 
-# Chapa Payment Integration
-CHAPA_PUBLIC_KEY="CHAPA_TEST_PUB_..."
-CHAPA_SECRET_KEY="CHAPA_TEST_PRIV_..."
-NEXT_PUBLIC_CHAPA_PUBLIC_KEY="CHAPA_TEST_PUB_..."
+- Set every value in `.env.example`. The app refuses to sign sessions with a missing, short or publicly known `AUTH_SECRET`.
+- `NEXT_PUBLIC_APP_URL` must be your real `https://` address.
+- In the Chapa dashboard, point webhooks at `https://your-domain/api/webhooks/chapa` and copy the secret into `CHAPA_WEBHOOK_SECRET`.
+- Set `RESEND_API_KEY` and `EMAIL_FROM`. Password resets and email confirmation depend on them, and payouts need a confirmed email.
+- Run `npm run prisma:deploy` before each release.
+
+## How payments work
+
+1. `createTipAction` saves a pending tip and opens a Chapa checkout. The server picks the currency and provider.
+2. The webhook, the return page and a background check on the dashboard all call `verifyByReference`. It asks Chapa directly and ignores any status sent by the browser.
+3. The amount and currency must match exactly. A mismatch is logged and left pending.
+4. `settlePayment` applies the result once, however many callers arrive together.
+
+Balance = completed tips − fees reported by Chapa − payouts requested or sent.
+
+Payouts are sent by hand. Accounts listed in `ADMIN_EMAILS` see requests at `/admin`, send the money, then mark it as sent. Refunds work the same way: refund in Chapa, then record it at `/admin`.
+
+To show a creator on the home page, set `featured` on their profile (`npx prisma studio`).
+
+## Layout
+
+```
+prisma/            schema, migrations, demo data
+src/actions/       server actions
+src/app/           routes
+src/components/    by feature, with shared/ and ui/
+src/lib/payments/  Chapa client, test provider, settlement
+src/lib/           auth, balance, email, rate limits, validation
+tests/             unit tests
 ```
 
-### 3. Push Database Schema & Generate Client
+## Checks
+
 ```bash
-npm run prisma:push
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
-
-### 4. Seed Realistic Data
-Populate 5 users, 3 creator profiles (Bonsa, Sara, Abel), 40+ tips, goals, and transactions:
-```bash
-npm run prisma:seed
-```
-
-### 5. Run the Development Server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## 🧪 Demo Creator Accounts
-
-All demo accounts use password: `password123`
-
-| Creator | Handle | Tipping URL | Focus |
-|---|---|---|---|
-| **Bonsa Diriba** | `@bonsa` | `/tip/bonsa` | Full Stack Engineer & Open Source |
-| **Sara Bekele** | `@sarab` | `/tip/sarab` | Digital Illustrator & UX Designer |
-| **Abel Tadesse** | `@abelt` | `/tip/abelt` | Indie Musician & Sound Engineer |

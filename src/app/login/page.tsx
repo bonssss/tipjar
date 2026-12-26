@@ -1,26 +1,16 @@
-import { getSession } from "@/lib/auth";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AuthShell, authLink } from "@/components/auth/AuthShell";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { getSession } from "@/lib/auth";
 
-export const metadata = {
-  title: "Sign In - TipJar",
-  description: "Sign in to manage your creator tipping page and goals.",
-};
-
-import { ThemeToggle } from "@/components/shared/theme-toggle";
+export const metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
-  const session = await getSession();
-  if (session) {
-    redirect("/dashboard");
-  }
-
+  if (await getSession()) redirect("/dashboard");
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 relative">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
+    <AuthShell title="Welcome back" footer={<>New here? <Link href="/register" className={authLink}>Get your page</Link><br /><Link href="/forgot-password" className={authLink}>Forgot your password?</Link></>}>
       <LoginForm />
-    </div>
+    </AuthShell>
   );
 }

@@ -1,20 +1,14 @@
-import { IPaymentProvider } from "./types";
-import { MockPaymentProvider } from "./mock-provider";
+import { isMockPaymentsEnabled } from "@/lib/env";
 import { ChapaPaymentProvider } from "./chapa-provider";
+import { MockPaymentProvider } from "./mock-provider";
+import type { PaymentProvider } from "./types";
 
-export * from "./types";
-export * from "./mock-provider";
-export * from "./chapa-provider";
-
-export function getPaymentProvider(providerName: string = "CHAPA"): IPaymentProvider {
-  switch (providerName.toUpperCase()) {
-    case "CHAPA":
-      return new ChapaPaymentProvider();
-    case "MOCK_PAY":
-    case "MOCK":
-      return new MockPaymentProvider();
-    default:
-      return new ChapaPaymentProvider();
-  }
+/** Provider for new payments. Decided by server configuration only. */
+export function getActiveProvider(): PaymentProvider {
+  return isMockPaymentsEnabled() ? new MockPaymentProvider() : new ChapaPaymentProvider();
 }
 
+/** Provider that handled an existing payment. */
+export function getProviderFor(name: string): PaymentProvider {
+  return name === "CHAPA" ? new ChapaPaymentProvider() : new MockPaymentProvider();
+}

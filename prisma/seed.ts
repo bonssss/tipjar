@@ -9,7 +9,13 @@ async function hashPassword(password: string): Promise<string> {
 }
 
 async function main() {
-  console.log("🌱 Starting TipJar database seeding...");
+  // This script starts by deleting everything, so refuse anything but a local database
+  const host = new URL(process.env.DATABASE_URL ?? "").hostname;
+  if (process.env.NODE_ENV === "production" || !["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    throw new Error("Seeding deletes all data and only runs against a local database.");
+  }
+
+  console.log("Seeding demo data...");
 
   // Clean existing data in reverse order of dependencies
   await prisma.payment.deleteMany();
@@ -24,14 +30,15 @@ async function main() {
   // 1. Creator 1: Bonsa Diriba (@bonsa) - Full Stack Dev & Open Source Creator
   const user1 = await prisma.user.create({
     data: {
-      email: "bonsa@tipjar.io",
+      email: "bonsa@example.com",
       name: "Bonsa Diriba",
       passwordHash: defaultPasswordHash,
+      emailVerifiedAt: new Date(),
       profile: {
         create: {
           username: "bonsa",
           displayName: "Bonsa Diriba",
-          avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
+          avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
           bio: "🚀 Full Stack Engineer & Open Source Enthusiast. Building modern web tools, Next.js tutorials, and developer ecosystems in Addis Ababa.",
           location: "Addis Ababa, Ethiopia",
           website: "https://bonsa.dev",
@@ -39,18 +46,11 @@ async function main() {
           linkedin: "bonsadiriba",
           twitter: "bonsa_dev",
           currency: "ETB",
+          featured: true,
           customTipMessage: "Thanks a lot for supporting my open-source projects and developer tutorials! Every birr keeps the code flowing.",
           suggestedAmounts: "50,100,200,500",
           allowAnonymous: true,
           showSupporterWall: true,
-          socialLinks: {
-            create: [
-              { platform: "github", url: "https://github.com/bonsa-diriba", label: "GitHub Profile" },
-              { platform: "twitter", url: "https://x.com/bonsa_dev", label: "X / Twitter" },
-              { platform: "linkedin", url: "https://linkedin.com/in/bonsadiriba", label: "LinkedIn" },
-              { platform: "website", url: "https://bonsa.dev", label: "Personal Portfolio" },
-            ],
-          },
         },
       },
     },
@@ -60,9 +60,10 @@ async function main() {
   // 2. Creator 2: Sara Ahmed (@sara) - Content Creator & Writer
   const user2 = await prisma.user.create({
     data: {
-      email: "sara@tiply.io",
+      email: "sara@example.com",
       name: "Sara Ahmed",
       passwordHash: defaultPasswordHash,
+      emailVerifiedAt: new Date(),
       profile: {
         create: {
           username: "sara",
@@ -75,14 +76,13 @@ async function main() {
           linkedin: "sara-ahmed",
           twitter: "sara_content",
           currency: "ETB",
+          featured: true,
           customTipMessage: "Thank you so much for supporting my content! Your generosity keeps me inspired and creating every day.",
           suggestedAmounts: "50,100,200,500",
           allowAnonymous: true,
           showSupporterWall: true,
           socialLinks: {
             create: [
-              { platform: "website", url: "https://sara.tiply.io", label: "My Portfolio" },
-              { platform: "twitter", url: "https://x.com/sara_content", label: "X / Twitter" },
               { platform: "instagram", url: "https://instagram.com/sara_content", label: "Instagram" },
             ],
           },
@@ -95,9 +95,10 @@ async function main() {
   // 3. Creator 3: Mina Tadesse (@mina) - Digital Artist & Designer
   const user3 = await prisma.user.create({
     data: {
-      email: "mina@tiply.io",
+      email: "mina@example.com",
       name: "Mina Tadesse",
       passwordHash: defaultPasswordHash,
+      emailVerifiedAt: new Date(),
       profile: {
         create: {
           username: "mina",
@@ -108,15 +109,11 @@ async function main() {
           website: "https://mina.art",
           twitter: "mina_art",
           currency: "ETB",
+          featured: true,
           customTipMessage: "Much love for appreciating and supporting digital art! 🎨",
           suggestedAmounts: "50,150,300,750",
           allowAnonymous: true,
           showSupporterWall: true,
-          socialLinks: {
-            create: [
-              { platform: "twitter", url: "https://x.com/mina_art", label: "X / Twitter" },
-            ],
-          },
         },
       },
     },
@@ -126,9 +123,10 @@ async function main() {
   // 4. Supporter User 4: Michael Haile
   const user4 = await prisma.user.create({
     data: {
-      email: "michael@gmail.com",
+      email: "michael@example.com",
       name: "Michael Haile",
       passwordHash: defaultPasswordHash,
+      emailVerifiedAt: new Date(),
       profile: {
         create: {
           username: "michaell",
@@ -144,9 +142,10 @@ async function main() {
   // 5. Supporter User 5: Helen Mengistu
   const user5 = await prisma.user.create({
     data: {
-      email: "helen@gmail.com",
+      email: "helen@example.com",
       name: "Helen Mengistu",
       passwordHash: defaultPasswordHash,
+      emailVerifiedAt: new Date(),
       profile: {
         create: {
           username: "helenm",
@@ -159,13 +158,13 @@ async function main() {
     },
   });
 
-  console.log("✅ Seeded 5 Users & Creator Profiles");
+  console.log("Seeded 5 Users & Creator Profiles");
 
   // Create Goals for Bonsa
   const bonsaGoal1 = await prisma.goal.create({
     data: {
       userId: user1.id,
-      title: "🚀 Upgrade High-Performance Dev Setup",
+      title: "Upgrade High-Performance Dev Setup",
       description: "Help me get a 32GB RAM M3 Workstation for compiling Rust and building deep Next.js open-source tooling.",
       targetAmount: 50000,
       currentAmount: 36500,
@@ -176,10 +175,10 @@ async function main() {
     },
   });
 
-  const bonsaGoal2 = await prisma.goal.create({
+  await prisma.goal.create({
     data: {
       userId: user1.id,
-      title: "🎙️ High-Quality Podcast Microphone",
+      title: "High-Quality Podcast Microphone",
       description: "Shure SM7B setup for launching the Ethiopian Tech & Codeops Podcast series.",
       targetAmount: 18000,
       currentAmount: 18000,
@@ -194,7 +193,7 @@ async function main() {
   const saraGoal1 = await prisma.goal.create({
     data: {
       userId: user2.id,
-      title: "🎨 Wacom Cintiq Pro Drawing Tablet",
+      title: "Wacom Cintiq Pro Drawing Tablet",
       description: "A professional pressure-sensitive display to produce ultra high-res cultural Ethiopian graphic novel illustrations.",
       targetAmount: 65000,
       currentAmount: 42000,
@@ -209,7 +208,7 @@ async function main() {
   const abelGoal1 = await prisma.goal.create({
     data: {
       userId: user3.id,
-      title: "🎹 Studio Monitor Speakers (Yamaha HS8)",
+      title: "Studio Monitor Speakers (Yamaha HS8)",
       description: "A pair of flat-response studio reference monitors for precision audio mastering of Ethio-Jazz lo-fi tracks.",
       targetAmount: 40000,
       currentAmount: 15500,
@@ -220,7 +219,7 @@ async function main() {
     },
   });
 
-  console.log("✅ Seeded Creator Goals");
+  console.log("Seeded Creator Goals");
 
   // Generate 35+ realistic tips across creators with varied amounts, dates, and statuses
   const supporterNames = [
@@ -419,8 +418,8 @@ async function main() {
     tipIndex++;
   }
 
-  console.log(`✅ Seeded ${tipIndex - 1} Tips and Payments across 3 creators`);
-  console.log("🚀 Database seeding completed successfully!");
+  console.log(`Seeded ${tipIndex - 1} Tips and Payments across 3 creators`);
+  console.log("Database seeding completed successfully!");
 }
 
 main()

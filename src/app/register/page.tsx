@@ -1,26 +1,16 @@
-import { getSession } from "@/lib/auth";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AuthShell, authLink } from "@/components/auth/AuthShell";
 import { RegisterForm } from "@/components/auth/RegisterForm";
+import { getSession } from "@/lib/auth";
 
-export const metadata = {
-  title: "Create TipJar Account - Start Receiving Tips",
-  description: "Create your free creator tipping profile and start receiving support instantly.",
-};
-
-import { ThemeToggle } from "@/components/shared/theme-toggle";
+export const metadata = { title: "Create your page" };
 
 export default async function RegisterPage() {
-  const session = await getSession();
-  if (session) {
-    redirect("/dashboard");
-  }
-
+  if (await getSession()) redirect("/dashboard");
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 relative">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
+    <AuthShell title="Get your page" intro="Free to set up. You can change everything later." footer={<>Already have one? <Link href="/login" className={authLink}>Sign in</Link><br />By signing up you agree to the <Link href="/terms" className={authLink}>terms</Link>.</>}>
       <RegisterForm />
-    </div>
+    </AuthShell>
   );
 }

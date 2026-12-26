@@ -1,44 +1,31 @@
 export type PaymentStatus = "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED";
 
-export interface InitiatePaymentParams {
-  tipId: string;
+export interface CheckoutParams {
+  transactionReference: string;
   amount: number;
   currency: string;
+  creatorName: string;
   supporterName?: string | null;
   supporterEmail?: string | null;
+}
+
+export type CheckoutResult =
+  | { ok: true; checkoutUrl: string }
+  | { ok: false; message: string };
+
+/** What the gateway says happened. Never built from anything the browser sent. */
+export interface GatewayResult {
+  status: "PENDING" | "COMPLETED" | "FAILED";
+  amount?: number;
+  currency?: string;
+  providerReference?: string;
   paymentMethod?: string;
-  metadata?: Record<string, unknown>;
+  fee?: number;
 }
 
-export interface PaymentInitiationResult {
-  success: boolean;
-  transactionReference: string;
-  status: PaymentStatus;
-  provider: string;
-  checkoutUrl?: string;
-  message?: string;
-  metadata?: Record<string, unknown>;
-}
-
-export interface VerifyPaymentParams {
-  transactionReference: string;
-  simulateOutcome?: "SUCCESS" | "FAILED";
-}
-
-export interface PaymentVerificationResult {
-  success: boolean;
-  status: PaymentStatus;
-  transactionReference: string;
-  amount: number;
-  currency: string;
-  paidAt?: Date;
-  rawResponse?: Record<string, unknown>;
-  message?: string;
-}
-
-export interface IPaymentProvider {
-  name: string;
-  initiatePayment(params: InitiatePaymentParams): Promise<PaymentInitiationResult>;
-  getPaymentStatus(transactionReference: string): Promise<PaymentStatus>;
-  verifyPayment(params: VerifyPaymentParams): Promise<PaymentVerificationResult>;
+export interface PaymentProvider {
+  name: "CHAPA" | "MOCK_PAY";
+  createCheckout(params: CheckoutParams): Promise<CheckoutResult>;
+  /** Asks the gateway for the current state. Throws if it can't be reached. */
+  fetchStatus(transactionReference: string): Promise<GatewayResult>;
 }

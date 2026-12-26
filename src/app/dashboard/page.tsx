@@ -1,209 +1,205 @@
-import { requireAuth } from "@/lib/auth";
-import { db } from "@/lib/db";
 import Link from "next/link";
-import {
-  Wallet,
-  DollarSign,
-  Heart,
-  TrendingUp,
-  ArrowUpRight,
-  ChevronDown,
-  Download,
-} from "lucide-react";
+import { AmountChart } from "@/components/dashboard/AmountChart";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
-import { Button } from "@/components/ui/button";
+import { PayoutButton } from "@/components/dashboard/PayoutButton";
+import { ShareLink } from "@/components/dashboard/ShareLink";
+import { NoteStrip } from "@/components/shared/notes";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { formatCurrency, formatRelativeTime } from "@/lib/utils";
-import { RevenueChart } from "@/components/dashboard/RevenueChart";
+import { StatusBadge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { requireAuth } from "@/lib/auth";
+import { getBalance } from "@/lib/balance";
+import { db } from "@/lib/db";
+import { getAppUrl } from "@/lib/env";
+import { dailyBuckets, percentChange, rangeStart } from "@/lib/stats";
+import { cn, formatCurrency, formatDate, formatRelativeTime } from "@/lib/utils";
 
-export default async function DashboardPage() {
+export const metadata = { title: "Dashboard" };
+
+const RANGES = [7, 30, 90];
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const session = await requireAuth();
+  const { range } = await searchParams;
+  const days = RANGES.includes(Number(range)) ? Number(range) : 30;
 
-  const user = await db.user.findUnique({
-    where: { id: session.id },
-    include: {
-      profile: true,
-      goals: {
-        where: { status: "ACTIVE" },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-      tipsReceived: {
-        orderBy: { createdAt: "desc" },
-        take: 8,
-        include: { payment: true },
-      },
-    },
-  });
+  const profile = await db.profile.findUniqueOrThrow({ where: { userId: session.id } });
+  const { currency } = profile;
+  const [balance, periodTips, recent, goal, payouts] = await Promise.all([
+    getBalance(session.id, currency),
+    // Twice the range, so the previous period can be compared
+    db.tip.findMany({
+      where: { recipientId: session.id, status: "COMPLETED", currency, createdAt: { gte: rangeStart(days * 2) } },
+      select: { amount: true, createdAt: true },
+    }),
+    db.tip.findMany({
+      where: { recipientId: session.id, status: "COMPLETED" },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    db.goal.findFirst({
+      where: { userId: session.id, status: "ACTIVE", currency },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.payout.findMany({ where: { userId: session.id }, orderBy: { createdAt: "desc" }, take: 3 }),
+  ]);
 
-  const currency = user?.profile?.currency || "ETB";
+  const tips = periodTips.map((t) => ({ amount: Number(t.amount), createdAt: t.createdAt }));
+  const start = rangeStart(days);
+  const sum = (list: typeof tips) => list.reduce((s, t) => s + t.amount, 0);
+  const current = sum(tips.filter((t) => t.createdAt >= start));
+  const change = percentChange(current, sum(tips.filter((t) => t.createdAt < start)));
 
-  const completedTips = await db.tip.findMany({
-    where: {
-      recipientId: session.id,
-      status: "COMPLETED",
-    },
-    orderBy: { createdAt: "asc" },
-  });
-
-  const totalAmount = completedTips.reduce((sum, t) => sum + t.amount, 0);
-  const totalTipsCount = completedTips.length;
-  // Available balance (e.g. 80% of total earnings available for immediate payout)
-  const availableBalance = Math.round(totalAmount * 0.85);
-
-  const last7Days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    return d.toISOString().split("T")[0];
-  });
-
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-  const chartData = last7Days.map((dateStr) => {
-    const dayTips = completedTips.filter(
-      (t) => new Date(t.createdAt).toISOString().split("T")[0] === dateStr
-    );
-    const dayAmount = dayTips.reduce((sum, t) => sum + t.amount, 0);
-    const dateObj = new Date(dateStr);
-    const label = `${dayNames[dateObj.getDay()]} ${dateObj.getDate()}`;
-    return {
-      date: label,
-      amount: dayAmount,
-      tipsCount: dayTips.length,
-    };
-  });
+  const canPayOut = balance.available >= 1;
 
   return (
-    <div className="flex-1 space-y-6 pb-16">
-      <DashboardHeader
-        user={{ name: user?.name || session.name, username: user?.profile?.username || null }}
-        title="Dashboard"
-        description="Here's an overview of your tips and earnings."
-      />
+    <>
+      <DashboardHeader title={`Hi, ${session.name.split(" ")[0]}`}>
+        {session.username && (
+          <ShareLink
+            url={`${getAppUrl()}/tip/${session.username}`}
+            name={profile.displayName}
+            username={session.username}
+          />
+        )}
+      </DashboardHeader>
 
-      <div className="px-6 space-y-6 max-w-6xl">
-        
-        {/* Top 3 Stat Cards Matching Design Screenshot */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          
-          {/* Card 1: Total Received */}
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Total received</span>
-              <div className="h-9 w-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-                <Wallet className="h-4 w-4" />
-              </div>
+      <div className="grid items-start gap-5 px-4 pt-7 sm:px-8 xl:grid-cols-[23rem_1fr]">
+        <div className="min-w-0 space-y-5">
+        <section className="flex flex-col rounded-2xl bg-hot p-6 text-ink">
+          <h2 className="font-sans text-base font-semibold tracking-normal">Your balance</h2>
+          <p className="mt-2 font-display text-4xl leading-tight break-words">{formatCurrency(balance.available, currency)}</p>
+          {goal && (
+            <div className="mt-6">
+              <p className="mb-2 flex justify-between gap-4 font-bold">
+                <span className="truncate">{goal.title}</span>
+                <span>{Math.floor((Number(goal.currentAmount) / Number(goal.targetAmount)) * 100)}%</span>
+              </p>
+              <NoteStrip
+                value={Number(goal.currentAmount)}
+                max={Number(goal.targetAmount)}
+                label={`Progress toward ${goal.title}`}
+              />
             </div>
-            <div className="text-3xl font-black text-foreground tracking-tight">
-              {formatCurrency(totalAmount, currency)}
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>↑ 12% from last 7 days</span>
-            </div>
-          </div>
-
-          {/* Card 2: Available Balance */}
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Available balance</span>
-              <div className="h-9 w-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-                <DollarSign className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="text-3xl font-black text-foreground tracking-tight">
-              {formatCurrency(availableBalance, currency)}
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>↑ 12% from last 7 days</span>
-            </div>
-          </div>
-
-          {/* Card 3: Total Tips */}
-          <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Total tips</span>
-              <div className="h-9 w-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-                <Heart className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="text-3xl font-black text-foreground tracking-tight">
-              {totalTipsCount}
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>↑ 8% from last 7 days</span>
-            </div>
-          </div>
-
-        </div>
-
-        {/* 2 Column Layout: Earnings Overview & Recent Tips */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
-          {/* Earnings Overview Chart */}
-          <div className="lg:col-span-7 rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-bold text-foreground text-base">Earnings overview</h3>
-              </div>
-              <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground border border-border rounded-lg px-2.5 py-1 bg-muted/50 cursor-pointer">
-                <span>Last 7 days</span>
-                <ChevronDown className="h-3.5 w-3.5" />
-              </div>
-            </div>
-            <RevenueChart data={chartData} currency={currency} />
-          </div>
-
-          {/* Recent Tips List */}
-          <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-foreground text-base">Recent tips</h3>
-              <Link href="/dashboard/tips">
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer">
-                  View all
-                </span>
+          )}
+          <div className="mt-6">
+            {!canPayOut ? (
+              <p>Tips land here once Chapa confirms them.</p>
+            ) : !session.emailVerified ? (
+              <Link href="/dashboard/settings#emails" className={cn(buttonVariants({ variant: "ink", size: "lg" }), "w-full")}>
+                Confirm email to pay out
               </Link>
-            </div>
-
-            {!user?.tipsReceived || user.tipsReceived.length === 0 ? (
-              <div className="text-center py-10 text-muted-foreground text-xs">
-                No tips received yet. Share your public link to start receiving support!
-              </div>
+            ) : !profile.payoutAccountNumber ? (
+              <Link href="/dashboard/settings#payouts" className={cn(buttonVariants({ variant: "ink", size: "lg" }), "w-full")}>
+                Add a payout account
+              </Link>
             ) : (
-              <div className="space-y-3">
-                {user.tipsReceived.slice(0, 6).map((tip) => {
-                  const name = tip.isAnonymous ? "Anonymous" : tip.supporterName || "Supporter";
-                  return (
-                    <div
-                      key={tip.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl hover:bg-muted/50 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Avatar name={name} size="sm" className="h-8 w-8 text-xs shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-foreground text-xs truncate">{name}</p>
-                          <p className="text-[11px] text-muted-foreground">{formatRelativeTime(tip.createdAt)}</p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400 text-xs">
-                          {formatCurrency(tip.amount, tip.currency)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <PayoutButton
+                amount={formatCurrency(balance.available, currency)}
+                destination={`${profile.payoutMethod}, ending ${profile.payoutAccountNumber.slice(-4)}`}
+              />
             )}
           </div>
+          <dl className="mt-6 space-y-1.5 border-t-2 border-ink/20 pt-4">
+            {(
+              [
+                ["Received", balance.received],
+                ["Fees", balance.fees],
+                ["Paid out or requested", balance.paidOut],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4">
+                <dt>{label}</dt>
+                <dd className="font-semibold tabular-nums">{formatCurrency(value, currency)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
+          {payouts.length > 0 && (
+            <section className="panel p-6">
+              <h2 className="text-2xl font-bold">Payouts</h2>
+              <ul className="mt-2 divide-y divide-border">
+                {payouts.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <p className="font-semibold">{formatCurrency(Number(p.amount), p.currency)}</p>
+                      <p className="text-muted-foreground">
+                        {p.method}, {formatDate(p.createdAt)}
+                        {p.note && `. ${p.note}`}
+                      </p>
+                    </div>
+                    <StatusBadge status={p.status} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
+        <div className="min-w-0 space-y-5">
+          <section className="panel p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="font-sans text-base font-semibold tracking-normal">Last {days} days</h2>
+                <p className="mt-2 font-display text-4xl leading-tight">{formatCurrency(current, currency)}</p>
+                {change !== null && (
+                  <p className="mt-1 text-muted-foreground">
+                    {change === 0 ? "Same as" : `${Math.abs(change)}% ${change > 0 ? "more" : "less"} than`} the{" "}
+                    {days} days before
+                  </p>
+                )}
+              </div>
+              <nav className="flex rounded-xl bg-muted p-1" aria-label="Date range">
+                {RANGES.map((r) => (
+                  <Link
+                    key={r}
+                    href={`/dashboard?range=${r}`}
+                    scroll={false}
+                    aria-current={r === days ? "true" : undefined}
+                    className={cn("rounded-lg px-3 py-1.5 text-sm font-semibold", r === days && "bg-card")}
+                  >
+                    {r} days
+                  </Link>
+                ))}
+              </nav>
+            </div>
+            <div className="mt-6">
+              <AmountChart data={dailyBuckets(tips, days)} currency={currency} label={`Tips per day, last ${days} days`} />
+            </div>
+          </section>
+
+          <section className="panel p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-2xl font-bold">Latest tips</h2>
+              <Link href="/dashboard/tips" className="font-semibold text-primary underline-offset-4 hover:underline">
+                All tips
+              </Link>
+            </div>
+            {recent.length === 0 ? (
+              <p className="mt-3 text-muted-foreground">
+                None yet. Copy your link above and send it to someone you&apos;ve helped.
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border">
+                {recent.map((t) => {
+                  const name = t.isAnonymous ? "Anonymous" : t.supporterName || "Supporter";
+                  return (
+                    <li key={t.id} className="flex items-center gap-4 py-3.5">
+                      <Avatar name={name} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold">{name}</p>
+                        <p className="truncate text-muted-foreground">{t.message || formatRelativeTime(t.createdAt)}</p>
+                      </div>
+                      <p className="font-display text-base whitespace-nowrap">{formatCurrency(Number(t.amount), t.currency)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

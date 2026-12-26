@@ -1,400 +1,272 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  User,
-  CreditCard,
-  Wallet,
-  Bell,
-  Lock,
-  ChevronRight,
-  ShieldCheck,
-  Save,
-  Check,
-  AlertTriangle,
-} from "lucide-react";
+import { changePasswordAction, deleteAccountAction, resendVerificationAction } from "@/actions/auth";
+import { savePayoutAccountAction } from "@/actions/payouts";
+import { updateNotificationsAction, updateTipSettingsAction } from "@/actions/profile";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/input";
+import { SwitchRow } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { updateTipSettingsAction } from "@/actions/profile";
-import { changePasswordAction, deleteAccountAction } from "@/actions/auth";
 import { useToast } from "@/components/ui/toast";
+import { PAYOUT_METHODS } from "@/lib/validations/profile";
 
-interface SettingsData {
-  currency: string;
-  customTipMessage: string | null;
-  suggestedAmounts: number[];
-  allowAnonymous: boolean;
-  showSupporterWall: boolean;
+type Result = { success: boolean; error?: string; message?: string };
+
+/** Runs an action, reports the outcome, and tracks whether it's in progress. */
+function useSave() {
+  const toast = useToast();
+  const [busy, setBusy] = React.useState(false);
+  const save = async (action: () => Promise<Result>, done: string) => {
+    setBusy(true);
+    let ok = false;
+    try {
+      const res = await action();
+      ok = res.success;
+      toast(ok ? (res.message ?? done) : (res.error ?? "That didn't save. Try again."), ok ? "success" : "error");
+    } catch {
+      toast("We couldn't reach the server. Check your connection and try again.", "error");
+    }
+    setBusy(false);
+    return ok;
+  };
+  return { busy, save };
 }
 
-export function SettingsClient({ initialSettings }: { initialSettings: SettingsData }) {
-  const router = useRouter();
-  const { toast } = useToast();
-
-  const [activeSection, setActiveSection] = React.useState<
-    "overview" | "payment" | "payout" | "notifications" | "security" | "tipping"
-  >("overview");
-
-  // Tip Settings
-  const [currency, setCurrency] = React.useState<"ETB" | "USD" | "EUR">(
-    (initialSettings.currency as "ETB" | "USD" | "EUR") || "ETB"
+function Section({ id, title, intro, children }: { id: string; title: string; intro?: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="grid gap-x-12 gap-y-5 border-t border-border py-10 first:border-0 first:pt-0 lg:grid-cols-[16rem_1fr]">
+      <div>
+        <h2 className="text-2xl font-bold">{title}</h2>
+        {intro && <p className="mt-1 text-muted-foreground">{intro}</p>}
+      </div>
+      <div className="max-w-xl">{children}</div>
+    </section>
   );
-  const [customTipMessage, setCustomTipMessage] = React.useState(
-    initialSettings.customTipMessage || ""
+}
+
+export interface SettingsProps {
+  email: string;
+  emailVerified: boolean;
+  tips: { currency: "ETB" | "USD"; thankYou: string; amounts: string; allowAnonymous: boolean; showSupporterWall: boolean };
+  payout: { method: string; accountName: string; accountNumber: string };
+  notifications: { notifyTips: boolean; notifyGoals: boolean };
+}
+
+export function SettingsClient(props: SettingsProps) {
+  return (
+    <div className="px-4 py-8 sm:px-8">
+      <TipSettings initial={props.tips} />
+      <PayoutSettings initial={props.payout} />
+      <Notifications initial={props.notifications} email={props.email} verified={props.emailVerified} />
+      <PasswordSettings />
+      <DeleteAccount />
+    </div>
   );
-  const [amountsStr, setAmountsStr] = React.useState(
-    initialSettings.suggestedAmounts.join(", ")
-  );
-  const [allowAnonymous, setAllowAnonymous] = React.useState(initialSettings.allowAnonymous);
-  const [showSupporterWall, setShowSupporterWall] = React.useState(
-    initialSettings.showSupporterWall
-  );
-  const [savingTips, setSavingTips] = React.useState(false);
+}
 
-  // Security Form
-  const [currentPassword, setCurrentPassword] = React.useState("");
-  const [newPassword, setNewPassword] = React.useState("");
-  const [confirmPassword, setConfirmPassword] = React.useState("");
-  const [changingPass, setChangingPass] = React.useState(false);
-
-  // Notifications
-  const [notifyTips, setNotifyTips] = React.useState(true);
-  const [notifyGoals, setNotifyGoals] = React.useState(true);
-  const [notifyWeekly, setNotifyWeekly] = React.useState(false);
-
-  const handleSaveTipSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingTips(true);
-
-    try {
-      const parsedAmounts = amountsStr
-        .split(",")
-        .map((s) => parseFloat(s.trim()))
-        .filter((n) => !isNaN(n) && n > 0);
-
-      if (parsedAmounts.length === 0) {
-        toast({
-          title: "Validation Error",
-          description: "Please specify at least one valid amount (e.g. 5, 10, 20)",
-          type: "error",
-        });
-        setSavingTips(false);
-        return;
-      }
-
-      const res = await updateTipSettingsAction({
-        currency,
-        customTipMessage: customTipMessage || null,
-        suggestedAmounts: parsedAmounts,
-        allowAnonymous,
-        showSupporterWall,
-      });
-
-      if (res.success) {
-        toast({
-          title: "Settings Saved",
-          description: "Preferences updated successfully",
-          type: "success",
-        });
-        router.refresh();
-      } else {
-        toast({
-          title: "Error",
-          description: res.error || "Failed to update settings",
-          type: "error",
-        });
-      }
-    } catch {
-      toast({
-        title: "Error",
-        description: "An unexpected error occurred",
-        type: "error",
-      });
-    } finally {
-      setSavingTips(false);
-    }
-  };
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      toast({ title: "Error", description: "New passwords do not match", type: "error" });
-      return;
-    }
-
-    setChangingPass(true);
-    try {
-      const res = await changePasswordAction({
-        currentPassword,
-        newPassword,
-        confirmPassword,
-      });
-
-      if (res.success) {
-        toast({ title: "Password Updated", description: "Your password has been changed", type: "success" });
-        setCurrentPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-      } else {
-        toast({ title: "Error", description: res.error || "Failed to change password", type: "error" });
-      }
-    } catch {
-      toast({ title: "Error", description: "Failed to update password", type: "error" });
-    } finally {
-      setChangingPass(false);
-    }
-  };
-
-  const handleDeleteAccount = async () => {
-    if (
-      !confirm(
-        "WARNING: Are you sure you want to delete your account? All your profile data, tips history, and goals will be permanently erased."
-      )
-    ) {
-      return;
-    }
-
-    try {
-      const res = await deleteAccountAction();
-      if (res.success) {
-        router.push("/");
-      } else {
-        toast({ title: "Error", description: res.error || "Failed to delete account", type: "error" });
-      }
-    } catch {
-      toast({ title: "Error", description: "Could not delete account", type: "error" });
-    }
-  };
-
-  const menuItems = [
-    {
-      id: "profile",
-      title: "Profile",
-      description: "Update your personal information and profile details.",
-      icon: User,
-      href: "/dashboard/profile",
-    },
-    {
-      id: "payment",
-      title: "Payment methods",
-      description: "Manage your cards and payment options.",
-      icon: CreditCard,
-      onClick: () => setActiveSection("payment"),
-    },
-    {
-      id: "payout",
-      title: "Payout settings",
-      description: "Set up how you want to receive your earnings.",
-      icon: Wallet,
-      onClick: () => setActiveSection("payout"),
-    },
-    {
-      id: "notifications",
-      title: "Notifications",
-      description: "Choose what notifications you want to receive.",
-      icon: Bell,
-      onClick: () => setActiveSection("notifications"),
-    },
-    {
-      id: "security",
-      title: "Security",
-      description: "Change your password and enable two-factor authentication.",
-      icon: Lock,
-      onClick: () => setActiveSection("security"),
-    },
-  ];
+function TipSettings({ initial }: { initial: SettingsProps["tips"] }) {
+  const { busy, save } = useSave();
+  const [form, setForm] = React.useState(initial);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      
-      {/* Settings Navigation Menu Matching Screen 5 */}
-      <div className="space-y-3">
-        {menuItems.map((item) => {
-          const Icon = item.icon;
-          if (item.href) {
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className="flex items-center justify-between p-4 rounded-2xl border border-border bg-card hover:bg-muted/50 hover:border-emerald-500/40 transition-all cursor-pointer shadow-xs"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center text-foreground shrink-0">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-foreground text-sm">{item.title}</h3>
-                    <p className="text-xs text-muted-foreground">{item.description}</p>
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Link>
-            );
-          }
-
-          return (
-            <div
-              key={item.id}
-              onClick={item.onClick}
-              className={`flex items-center justify-between p-4 rounded-2xl border bg-card hover:bg-muted/50 transition-all cursor-pointer shadow-xs ${
-                activeSection === item.id
-                  ? "border-emerald-600 ring-1 ring-emerald-600 bg-emerald-50/20 dark:bg-emerald-950/20"
-                  : "border-border hover:border-emerald-500/40"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center text-foreground shrink-0">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-foreground text-sm">{item.title}</h3>
-                  <p className="text-xs text-muted-foreground">{item.description}</p>
-                </div>
-              </div>
-              <ChevronRight className={`h-4 w-4 transition-transform ${activeSection === item.id ? "rotate-90 text-emerald-600" : "text-muted-foreground"}`} />
-            </div>
+    <Section id="tips" title="Your tip page" intro="What people see and choose from when they open your link.">
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(
+            () =>
+              updateTipSettingsAction({
+                currency: form.currency,
+                customTipMessage: form.thankYou || null,
+                suggestedAmounts: form.amounts.split(/[,\s]+/).filter(Boolean).map(Number),
+                allowAnonymous: form.allowAnonymous,
+                showSupporterWall: form.showSupporterWall,
+              }),
+            "Tip page updated."
           );
-        })}
-      </div>
+        }}
+      >
+        <Field label="Amounts to offer" hint="Up to 6, separated by commas.">
+          <Input required value={form.amounts} onChange={(e) => set({ amounts: e.target.value })} />
+        </Field>
+        <Field label="Currency" hint="Tips you already received stay in their own currency.">
+          <Select value={form.currency} onChange={(e) => set({ currency: e.target.value as "ETB" | "USD" })}>
+            <option value="ETB">Ethiopian birr (ETB)</option>
+            <option value="USD">US dollar (USD)</option>
+          </Select>
+        </Field>
+        <Field label="Thank-you message" hint="Shown on the receipt after someone tips.">
+          <Textarea maxLength={300} rows={2} value={form.thankYou} onChange={(e) => set({ thankYou: e.target.value })} />
+        </Field>
+        <div>
+          <SwitchRow
+            label="Allow anonymous tips"
+            checked={form.allowAnonymous}
+            onCheckedChange={(v) => set({ allowAnonymous: v })}
+          />
+          <SwitchRow
+            label="Show recent tips on my page"
+            hint="Names, amounts and notes are public when this is on."
+            checked={form.showSupporterWall}
+            onCheckedChange={(v) => set({ showSupporterWall: v })}
+          />
+        </div>
+        <Button type="submit" disabled={busy}>Save tip page</Button>
+      </form>
+    </Section>
+  );
+}
 
-      {/* Expanded Section Details */}
-      {activeSection === "payment" && (
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="font-bold text-base text-foreground">Payment Gateway</h3>
-            <span className="text-xs text-emerald-600 font-semibold">Active Engine: Chapa Global</span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Supporters can tip you directly via Chapa using Telebirr, CBE Birr, Awash, or Card payments.
-          </p>
-          <div className="p-4 rounded-xl bg-muted/60 border border-border flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <CreditCard className="h-5 w-5 text-emerald-600" />
-              <div>
-                <p className="text-xs font-bold text-foreground">Chapa Global v2 Engine</p>
-                <p className="text-[11px] text-muted-foreground">Live hosted checkout with real-time verification</p>
-              </div>
-            </div>
-            <span className="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg">Connected</span>
-          </div>
+function PayoutSettings({ initial }: { initial: SettingsProps["payout"] }) {
+  const { busy, save } = useSave();
+  const [form, setForm] = React.useState({ ...initial, method: initial.method || PAYOUT_METHODS[0] });
+
+  return (
+    <Section id="payouts" title="Payout account" intro="Where your balance goes when you request a payout.">
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(() => savePayoutAccountAction(form), "Payout account saved.");
+        }}
+      >
+        <Field label="Send to">
+          <Select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
+            {PAYOUT_METHODS.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Name on the account">
+          <Input required value={form.accountName} onChange={(e) => setForm({ ...form, accountName: e.target.value })} />
+        </Field>
+        <Field label="Phone or account number" hint="Digits only. Check it twice: payouts can't be recalled.">
+          <Input
+            required
+            inputMode="numeric"
+            pattern="\d{9,20}"
+            value={form.accountNumber}
+            onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
+          />
+        </Field>
+        <Button type="submit" disabled={busy}>Save payout account</Button>
+      </form>
+    </Section>
+  );
+}
+
+function Notifications({
+  initial,
+  email,
+  verified,
+}: {
+  initial: SettingsProps["notifications"];
+  email: string;
+  verified: boolean;
+}) {
+  const { busy, save } = useSave();
+  const [form, setForm] = React.useState(initial);
+
+  const change = async (patch: Partial<typeof form>) => {
+    const next = { ...form, ...patch };
+    setForm(next);
+    if (!(await save(() => updateNotificationsAction(next), "Email preferences saved."))) setForm(form);
+  };
+
+  return (
+    <Section id="emails" title="Emails" intro={`Sent to ${email}`}>
+      {!verified && (
+        <div className="mb-4 rounded-xl bg-warning/14 p-4">
+          <p className="font-semibold">Your email isn&apos;t confirmed. You need this before requesting a payout.</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            disabled={busy}
+            onClick={() => save(resendVerificationAction, "Confirmation link sent.")}
+          >
+            Send a new link
+          </Button>
         </div>
       )}
+      <SwitchRow label="Someone tips me" checked={form.notifyTips} onCheckedChange={(v) => change({ notifyTips: v })} />
+      <SwitchRow
+        label="A goal is half funded or reached"
+        checked={form.notifyGoals}
+        onCheckedChange={(v) => change({ notifyGoals: v })}
+      />
+    </Section>
+  );
+}
 
-      {activeSection === "payout" && (
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="font-bold text-base text-foreground">Payout Settings</h3>
-            <span className="text-xs text-muted-foreground">Weekly automatic payouts</span>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Earnings are deposited to your configured mobile wallet or bank account on request or every Monday.
-          </p>
-          <div className="space-y-3 pt-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Mobile Wallet or Bank Account Number</label>
-              <Input placeholder="e.g. 0911223344 or 100012345678" defaultValue="0911456789" />
-            </div>
-            <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">Save Payout Details</Button>
-          </div>
-        </div>
-      )}
+function PasswordSettings() {
+  const { busy, save } = useSave();
+  return (
+    <Section id="password" title="Password" intro="Changing it signs you out everywhere else.">
+      <form
+        className="space-y-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const values = Object.fromEntries(new FormData(form));
+          if (await save(() => changePasswordAction(values), "Password changed.")) form.reset();
+        }}
+      >
+        <Field label="Current password">
+          <Input name="currentPassword" type="password" autoComplete="current-password" required />
+        </Field>
+        <Field label="New password" hint="At least 8 characters.">
+          <Input name="newPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required />
+        </Field>
+        <Field label="New password again">
+          <Input name="confirmPassword" type="password" autoComplete="new-password" required />
+        </Field>
+        <Button type="submit" disabled={busy}>Change password</Button>
+      </form>
+    </Section>
+  );
+}
 
-      {activeSection === "notifications" && (
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4 animate-in fade-in duration-200">
-          <h3 className="font-bold text-base text-foreground border-b border-border pb-3">Notification Preferences</h3>
-          <div className="space-y-3 text-xs">
-            <label className="flex items-center justify-between p-3 rounded-xl bg-muted/50 border border-border cursor-pointer">
-              <span>Email notification for every tip received</span>
-              <input type="checkbox" checked={notifyTips} onChange={(e) => setNotifyTips(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
-            </label>
-            <label className="flex items-center justify-between p-3 rounded-xl bg-muted/50 border border-border cursor-pointer">
-              <span>Goal milestone alerts (50%, 100% funded)</span>
-              <input type="checkbox" checked={notifyGoals} onChange={(e) => setNotifyGoals(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
-            </label>
-            <label className="flex items-center justify-between p-3 rounded-xl bg-muted/50 border border-border cursor-pointer">
-              <span>Weekly earnings summary digest</span>
-              <input type="checkbox" checked={notifyWeekly} onChange={(e) => setNotifyWeekly(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
-            </label>
-          </div>
-        </div>
-      )}
-
-      {activeSection === "security" && (
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-6 animate-in fade-in duration-200">
-          <div className="flex items-center gap-3 border-b border-border pb-4">
-            <div className="h-9 w-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-              <Lock className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="font-bold text-foreground text-sm">Change Password</h3>
-              <p className="text-xs text-muted-foreground">Keep your account secure with a strong password</p>
-            </div>
-          </div>
-
-          <form onSubmit={handleChangePassword} className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-foreground">Current Password</label>
-              <Input
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current password"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">New Password</label>
-                <Input
-                  type="password"
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">Confirm New Password</label>
-                <Input
-                  type="password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Repeat new password"
-                />
-              </div>
-            </div>
-
-            <Button
-              type="submit"
-              disabled={changingPass}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
-            >
-              {changingPass ? "Updating Password..." : "Update Password"}
-            </Button>
-          </form>
-
-          <div className="pt-6 border-t border-border">
-            <h4 className="font-bold text-xs text-destructive mb-1">Danger Zone</h4>
-            <p className="text-xs text-muted-foreground mb-3">Permanently remove your profile and all tip history.</p>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleDeleteAccount}
-              className="text-xs font-semibold"
-            >
-              Delete Account
-            </Button>
-          </div>
-        </div>
-      )}
-
-    </div>
+function DeleteAccount() {
+  const router = useRouter();
+  const { busy, save } = useSave();
+  const [open, setOpen] = React.useState(false);
+  return (
+    <Section id="delete" title="Delete account">
+      <p className="text-muted-foreground">
+        Removes your page, goals and tip history. Request a payout first: any balance left is lost.
+      </p>
+      <Button variant="outline" className="mt-4 text-destructive" onClick={() => setOpen(true)}>
+        Delete my account
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete your account?"
+        description="This can't be undone. Enter your password to confirm."
+      >
+        <form
+          className="space-y-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const password = new FormData(e.currentTarget).get("password");
+            if (await save(() => deleteAccountAction(password), "Account deleted.")) router.push("/");
+          }}
+        >
+          <Field label="Password">
+            <Input name="password" type="password" autoComplete="current-password" required />
+          </Field>
+          <Button type="submit" variant="destructive" disabled={busy} className="w-full">
+            Delete my account
+          </Button>
+        </form>
+      </Dialog>
+    </Section>
   );
 }

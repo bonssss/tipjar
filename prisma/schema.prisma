@@ -1,4 +1,4 @@
-// TipJar Prisma Schema
+// Tiply Prisma Schema
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,16 +9,23 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  name         String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  // Bumped on password change/reset so older session cookies stop working
+  tokenVersion    Int       @default(0)
+  emailVerifiedAt DateTime?
+  notifyTips      Boolean   @default(true)
+  notifyGoals     Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
+  authTokens   AuthToken[]
+  payouts      Payout[]
   profile      Profile?
-  tipsReceived Tip[]     @relation("TipsReceived")
-  tipsSent     Tip[]     @relation("TipsSent")
+  tipsReceived Tip[]       @relation("TipsReceived")
+  tipsSent     Tip[]       @relation("TipsSent")
   goals        Goal[]
   payments     Payment[]
 
@@ -26,27 +33,31 @@ model User {
 }
 
 model Profile {
-  id                 String       @id @default(cuid())
-  userId             String       @unique
-  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  username           String       @unique
-  displayName        String
-  avatarUrl          String?
-  bio                String?
-  location           String?
-  website            String?
-  github             String?
-  linkedin           String?
-  twitter            String?
-  customTipMessage   String?
-  currency           String       @default("ETB")
-  suggestedAmounts   String       @default("50,100,200,500")
-  allowAnonymous     Boolean      @default(true)
-  showSupporterWall  Boolean      @default(true)
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username            String   @unique
+  displayName         String
+  avatarUrl           String?
+  bio                 String?
+  location            String?
+  website             String?
+  github              String?
+  linkedin            String?
+  twitter             String?
+  customTipMessage    String?
+  currency            String   @default("ETB")
+  suggestedAmounts    String   @default("50,100,200,500")
+  allowAnonymous      Boolean  @default(true)
+  showSupporterWall   Boolean  @default(true)
+  featured            Boolean  @default(false) // shown on the landing page
+  payoutMethod        String?
+  payoutAccountName   String?
+  payoutAccountNumber String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  socialLinks        SocialLink[]
+  socialLinks SocialLink[]
 
   @@index([username])
   @@map("profiles")
@@ -56,7 +67,7 @@ model SocialLink {
   id        String   @id @default(cuid())
   profileId String
   profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  platform  String   // "github", "twitter", "linkedin", "website", "youtube", "twitch", "telegram"
+  platform  String // "github", "twitter", "linkedin", "website", "youtube", "twitch", "telegram"
   url       String
   label     String?
   createdAt DateTime @default(now())
@@ -66,23 +77,23 @@ model SocialLink {
 }
 
 model Tip {
-  id             String    @id @default(cuid())
+  id             String   @id @default(cuid())
   senderId       String?
-  sender         User?     @relation("TipsSent", fields: [senderId], references: [id], onDelete: SetNull)
+  sender         User?    @relation("TipsSent", fields: [senderId], references: [id], onDelete: SetNull)
   supporterName  String?
   supporterEmail String?
   recipientId    String
-  recipient      User      @relation("TipsReceived", fields: [recipientId], references: [id], onDelete: Cascade)
-  amount         Float
-  currency       String    @default("ETB")
+  recipient      User     @relation("TipsReceived", fields: [recipientId], references: [id], onDelete: Cascade)
+  amount         Decimal  @db.Decimal(12, 2)
+  currency       String   @default("ETB")
   message        String?
-  isAnonymous    Boolean   @default(false)
-  status         String    @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
+  isAnonymous    Boolean  @default(false)
+  status         String   @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
   goalId         String?
-  goal           Goal?     @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  goal           Goal?    @relation(fields: [goalId], references: [id], onDelete: SetNull)
   payment        Payment?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([recipientId, status, createdAt])
   @@index([senderId])
@@ -100,11 +111,14 @@ model Payment {
   user                 User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   provider             String    @default("MOCK_PAY") // MOCK_PAY, TELEBIRR, CHAPA, CBE_BIRR
   transactionReference String    @unique
-  amount               Float
+  amount               Decimal   @db.Decimal(12, 2)
   currency             String    @default("ETB")
   status               String    @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
-  paymentMethod        String?   // "Telebirr", "CBE Birr", "Chapa", "Card", "Bank Transfer"
+  paymentMethod        String? // "Telebirr", "CBE Birr", "Chapa", "Card", "Bank Transfer"
   providerMetadata     String?
+  providerReference    String? // the gateway's own reference
+  feeAmount            Decimal?  @db.Decimal(12, 2) // only when the gateway reports it
+  paidAt               DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -120,8 +134,8 @@ model Goal {
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title         String
   description   String?
-  targetAmount  Float
-  currentAmount Float     @default(0)
+  targetAmount  Decimal   @db.Decimal(12, 2)
+  currentAmount Decimal   @default(0) @db.Decimal(12, 2)
   currency      String    @default("ETB")
   deadline      DateTime?
   imageUrl      String?
@@ -133,4 +147,47 @@ model Goal {
   @@index([userId, status])
   @@index([createdAt])
   @@map("goals")
+}
+
+// Single-use emailed links. Only a hash of the token is stored.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // RESET_PASSWORD, VERIFY_EMAIL
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, type])
+  @@map("auth_tokens")
+}
+
+model Payout {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount        Decimal   @db.Decimal(12, 2)
+  currency      String    @default("ETB")
+  status        String    @default("REQUESTED") // REQUESTED, PAID, REJECTED
+  method        String
+  accountName   String
+  accountNumber String
+  note          String?
+  createdAt     DateTime  @default(now())
+  processedAt   DateTime?
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("payouts")
+}
+
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+
+  @@index([resetAt])
+  @@map("rate_limits")
 }
