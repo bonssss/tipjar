@@ -93,18 +93,18 @@ export function PublicTipPageClient({
   return (
     <div className="min-h-dvh">
       <div className="grid lg:min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-        <div className="bg-hot">
-        <section className="flex flex-col overflow-hidden bg-hot text-ink lg:sticky lg:top-0 lg:h-dvh">
+        <div className="bg-stage">
+        <section className="flex flex-col overflow-hidden bg-stage text-poster lg:sticky lg:top-0 lg:h-dvh">
           <header className="flex h-18 shrink-0 items-center justify-between px-5 sm:px-8">
             <Link href="/" aria-label="Tiply home">
               <TiplyLogo />
             </Link>
-            <div className="flex items-center gap-1 *:text-ink *:hover:bg-ink/10">
-              <ThemeToggle />
+            <div className="flex items-center gap-1 [&>button:not([role=switch])]:text-poster [&>button:not([role=switch])]:hover:bg-poster/10">
+              <ThemeToggle className="mr-1" />
               <Button variant="ghost" size="icon" aria-label="Show QR code" onClick={() => setQrOpen(true)}>
                 <QrCode className="size-5" />
               </Button>
-              <CopyButton text={shareUrl} variant="ghost" />
+              <CopyButton text={shareUrl} variant="ghost" compact />
             </div>
           </header>
           <div className="px-5 pt-3 sm:px-8">
@@ -239,7 +239,7 @@ export function PublicTipPageClient({
       </div>
 
       {creator.tips.length > 0 && (
-        <section className="bg-pink text-ink">
+        <section className="bg-wall text-poster">
           <div className="mx-auto max-w-[82rem] px-5 py-16 sm:px-8">
             <h2 className="text-4xl sm:text-5xl">
               {creator.tipCount === 1 ? "1 tip so far" : `${creator.tipCount.toLocaleString("en-US")} tips so far`}

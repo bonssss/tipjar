@@ -13,7 +13,7 @@ export function MessagePage({
   actions?: React.ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col overflow-hidden bg-pink text-ink">
+    <main className="flex min-h-dvh flex-col overflow-hidden bg-wall text-poster">
       <Link href="/" aria-label="Tiply home" className="self-start p-5 sm:px-8">
         <TiplyLogo />
       </Link>
@@ -21,8 +21,8 @@ export function MessagePage({
         <div className="pb-4 md:pb-16">
           <h1 className="text-4xl sm:text-5xl">{title}</h1>
           <div className="mt-4 max-w-[40ch] text-lg">{children}</div>
-          {/* Theme colours would clash with the poster, so links here are always ink */}
-          {actions && <div className="mt-7 flex flex-wrap gap-3 *:border-ink *:text-ink [&>*:first-child]:bg-ink [&>*:first-child]:text-white">{actions}</div>}
+          {/* Whatever the links are, they take the poster's colours */}
+          {actions && <div className="mt-7 flex flex-wrap gap-3 *:border-poster *:text-poster [&>*:first-child]:border-cta [&>*:first-child]:bg-cta [&>*:first-child]:text-cta-foreground">{actions}</div>}
         </div>
         <Azmari className="mt-auto max-w-xl self-end justify-self-center" />
       </div>

@@ -11,7 +11,8 @@ export function CopyButton({
   variant = "outline",
   size = "sm",
   className,
-}: { text: string; label?: string } & Pick<ButtonProps, "variant" | "size" | "className">) {
+  compact = false,
+}: { text: string; label?: string; /** Just the icon on phones */ compact?: boolean } & Pick<ButtonProps, "variant" | "size" | "className">) {
   const [copied, setCopied] = React.useState(false);
   const toast = useToast();
 
@@ -28,7 +29,7 @@ export function CopyButton({
   return (
     <Button type="button" variant={variant} size={size} className={className} onClick={copy}>
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      {copied ? "Copied" : label}
+      <span className={compact ? "max-sm:sr-only" : undefined}>{copied ? "Copied" : label}</span>
     </Button>
   );
 }

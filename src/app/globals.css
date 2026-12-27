@@ -31,7 +31,19 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
-  /* Poster colours. These stay the same in both themes and always carry ink text. */
+  /* Poster surfaces: painted by day, lights out at night. All but strip and cta carry poster text. */
+  --color-poster: var(--poster);
+  --color-stage: var(--stage);
+  --color-spot: var(--spot);
+  --color-wall: var(--wall);
+  --color-wall-violet: var(--wall-violet);
+  --color-wall-teal: var(--wall-teal);
+  --color-strip: var(--strip);
+  --color-strip-foreground: var(--strip-foreground);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-cta-foreground: var(--cta-foreground);
+  /* Fixed colours. These stay the same in both themes and always carry ink text. */
   --color-hot: #ff5233;
   --color-hot-deep: #e93a1c;
   --color-ink: #2a0a28;
@@ -71,6 +83,17 @@
     --warning: #8a4300;
     --destructive: #b3122e;
     --destructive-foreground: #ffffff;
+    --poster: #2a0a28;
+    --stage: #ff5233;
+    --spot: #ffb8d0;
+    --wall: #ffb8d0;
+    --wall-violet: #b79bff;
+    --wall-teal: #2fc9b0;
+    --strip: #2a0a28;
+    --strip-foreground: #ffffff;
+    --cta: #2a0a28;
+    --cta-hover: #4a1a46;
+    --cta-foreground: #ffffff;
   }
 
   .dark {
@@ -89,6 +112,17 @@
     --warning: #ffc861;
     --destructive: #ff9d94;
     --destructive-foreground: #2a0a28;
+    --poster: #ffeaf1;
+    --stage: #150414;
+    --spot: #ff5233;
+    --wall: #3d1238;
+    --wall-violet: #2c1c55;
+    --wall-teal: #0b3d3a;
+    --strip: #ff5233;
+    --strip-foreground: #2a0a28;
+    --cta: #ff5233;
+    --cta-hover: #ff6d52;
+    --cta-foreground: #2a0a28;
   }
 
   html {
@@ -162,6 +196,13 @@
     border: 1.5px solid rgb(42 10 40 / 0.45);
     border-radius: 0.2rem;
   }
+}
+
+/* The theme switch opens the new theme as a circle, so skip the default cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 @keyframes note-slap {

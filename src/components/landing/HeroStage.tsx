@@ -14,7 +14,7 @@ export function HeroStage({ startHref, startLabel }: { startHref: string; startL
   const full = notes.length >= MAX_NOTES;
 
   return (
-    <section className="relative overflow-hidden bg-hot text-ink">
+    <section className="relative overflow-hidden bg-stage text-poster">
       <div className="mx-auto grid max-w-[82rem] px-5 sm:px-8 lg:min-h-[min(46rem,calc(100dvh-4.5rem))] lg:grid-cols-[1.08fr_1fr]">
         <div className="relative z-10 pt-10 pb-6 lg:self-center lg:py-14">
           <h1 className="text-[clamp(2.35rem,5.1vw,4.6rem)] leading-[1.02]">Good work deserves a note on the forehead</h1>
@@ -22,7 +22,7 @@ export function HeroStage({ startHref, startLabel }: { startHref: string; startL
             When an azmari sings a good verse, someone gets up and sticks birr on their forehead. Tiply does that with a
             link, for whatever you&apos;re good at.
           </p>
-          <Link href={startHref} className={buttonVariants({ variant: "ink", size: "lg", className: "mt-8" })}>
+          <Link href={startHref} className={buttonVariants({ variant: "poster", size: "lg", className: "mt-8" })}>
             {startLabel}
           </Link>
 
@@ -35,7 +35,7 @@ export function HeroStage({ startHref, startLabel }: { startHref: string; startL
                 <button
                   type="button"
                   onClick={() => setNotes([])}
-                  className="h-16 cursor-pointer rounded-md border-2 border-ink px-6 font-bold hover:bg-ink/10"
+                  className="h-16 cursor-pointer rounded-md border-2 border-poster px-6 font-bold hover:bg-poster/10"
                 >
                   Next singer
                 </button>
@@ -58,7 +58,7 @@ export function HeroStage({ startHref, startLabel }: { startHref: string; startL
         </div>
 
         <div className="relative -mx-5 min-h-[24rem] sm:min-h-[34rem] lg:mx-0">
-          <div className="absolute top-[4%] left-1/2 aspect-square w-[min(118%,46rem)] -translate-x-1/2 rounded-full bg-pink" />
+          <div className="absolute top-[4%] left-1/2 aspect-square w-[min(118%,46rem)] -translate-x-1/2 rounded-full bg-spot" />
           <Azmari
             notes={notes}
             className="absolute bottom-0 left-1/2 w-[min(100%,27rem)] -translate-x-1/2 sm:w-[36rem] lg:w-[min(112%,42rem)]"

@@ -30,9 +30,9 @@ export function AuthShell({
           {footer && <p className="mt-6 text-muted-foreground">{footer}</p>}
         </div>
       </main>
-      <aside className="relative hidden overflow-hidden bg-hot lg:block" aria-hidden="true">
-        <div className="absolute top-1/2 left-1/2 aspect-square w-[92%] -translate-1/2 rounded-full bg-pink" />
-        <p className="absolute inset-x-0 top-8 text-center font-display text-[min(6.6vw,6rem)] leading-none font-black text-ink" lang="am">
+      <aside className="relative hidden overflow-hidden bg-stage lg:block" aria-hidden="true">
+        <div className="absolute top-1/2 left-1/2 aspect-square w-[92%] -translate-1/2 rounded-full bg-spot" />
+        <p className="absolute inset-x-0 top-8 text-center font-display text-[min(6.6vw,6rem)] leading-none font-black text-poster" lang="am">
           አመሰግናለሁ
         </p>
         <Azmari notes={[100, 50, 200, 500, 50]} className="absolute bottom-0 left-1/2 max-h-[84%] -translate-x-1/2" />

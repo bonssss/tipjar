@@ -36,7 +36,7 @@ export function DashboardSidebar({ username, isAdmin }: { username: string | nul
           <TiplyLogo />
         </Link>
         <div className="flex items-center">
-          <ThemeToggle className="text-white hover:bg-white/12" />
+          <ThemeToggle className="mr-1" />
           {signOut}
         </div>
       </div>
@@ -82,18 +82,18 @@ export function DashboardSidebar({ username, isAdmin }: { username: string | nul
             )
           )}
         </nav>
-        <div className="mt-auto flex items-center justify-between">
+        <div className="mt-auto space-y-2">
           {username && (
             <Link
               href={`/tip/${username}`}
               target="_blank"
-              className="inline-flex min-w-0 items-center gap-1.5 rounded-xl px-3 py-2 font-semibold hover:bg-white/12"
+              className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-semibold hover:bg-white/12"
             >
-              <span className="truncate">My page</span> <ExternalLink className="size-4 shrink-0" />
+              <ExternalLink className="size-5" /> My page
             </Link>
           )}
-          <div className="flex">
-            <ThemeToggle className="text-white hover:bg-white/12" />
+          <div className="flex items-center justify-between pl-3">
+            <ThemeToggle />
             {signOut}
           </div>
         </div>

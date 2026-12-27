@@ -21,7 +21,7 @@ export function CreatorPortrait({ src, notes }: { src: string | null; notes: num
 
   return (
     <div className="relative mt-8 min-h-72 flex-1 sm:min-h-96 lg:min-h-0" aria-hidden="true">
-      <div className="absolute top-0 left-1/2 aspect-square w-[max(100%,34rem)] -translate-x-1/2 rounded-full bg-pink" />
+      <div className="absolute top-0 left-1/2 aspect-square w-[max(100%,34rem)] -translate-x-1/2 rounded-full bg-spot" />
       {src && (
         <div
           className={cn(

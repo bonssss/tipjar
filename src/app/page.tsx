@@ -78,7 +78,7 @@ export default async function HomePage() {
       <main>
         <HeroStage startHref={start} startLabel={startLabel} />
 
-        <section className="bg-ink text-white">
+        <section className="bg-strip text-strip-foreground">
           <h2 className="sr-only">Thank you, in three languages</h2>
           <ul className="mx-auto flex max-w-[82rem] flex-wrap items-end justify-between gap-x-12 gap-y-6 px-5 py-10 sm:px-8">
             {THANKS.map((t) => (
@@ -86,13 +86,13 @@ export default async function HomePage() {
                 <p lang={t.lang} className="font-display text-[clamp(2rem,3.9vw,3.4rem)] leading-tight font-black">
                   {t.word}
                 </p>
-                <p className="text-white/75">Thank you, in {t.name}</p>
+                <p className="opacity-80">Thank you, in {t.name}</p>
               </li>
             ))}
           </ul>
         </section>
 
-        <section id="how" className="overflow-hidden bg-pink text-ink">
+        <section id="how" className="overflow-hidden bg-wall text-poster">
           <div className="mx-auto max-w-[82rem] px-5 py-20 sm:px-8 lg:pt-24 lg:pb-32">
             <h2 className="max-w-[16ch] text-4xl sm:text-6xl">From good at it to paid for it</h2>
             <ol className="mt-14 grid gap-5 lg:grid-cols-3 lg:gap-6">
@@ -111,7 +111,7 @@ export default async function HomePage() {
         </section>
 
         {creators.length > 0 && (
-          <section className="bg-violet text-ink">
+          <section className="bg-wall-violet text-poster">
             <div className="mx-auto max-w-[82rem] px-5 py-20 sm:px-8">
               <h2 className="text-4xl sm:text-6xl">On stage tonight</h2>
               <ul className="mt-12 grid gap-5 md:grid-cols-3">
@@ -121,7 +121,7 @@ export default async function HomePage() {
                     <li key={c.username}>
                       <Link
                         href={`/tip/${c.username}`}
-                        className="flex h-full flex-col rounded-2xl bg-white p-6 transition-transform hover:-translate-y-1.5"
+                        className="flex h-full flex-col rounded-2xl bg-card p-6 text-card-foreground transition-transform hover:-translate-y-1.5"
                       >
                         <Avatar src={c.avatarUrl} name={c.displayName} className="size-24 bg-pink text-3xl text-ink" />
                         <h3 className="mt-5 text-2xl break-words">{c.displayName}</h3>
@@ -161,11 +161,11 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="overflow-hidden bg-teal text-ink">
+        <section className="overflow-hidden bg-wall-teal text-poster">
           <div className="mx-auto grid max-w-[82rem] items-end gap-6 px-5 pt-16 sm:px-8 md:grid-cols-[1.2fr_1fr]">
             <div className="self-center pb-4 md:pb-16">
               <h2 className="text-4xl sm:text-6xl">Somebody already wants to tip you</h2>
-              <Link href={start} className={buttonVariants({ variant: "ink", size: "lg", className: "mt-9" })}>
+              <Link href={start} className={buttonVariants({ variant: "poster", size: "lg", className: "mt-9" })}>
                 {startLabel}
               </Link>
             </div>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { InlineScript } from "@/components/shared/inline-script";
 import { themeScript } from "@/components/shared/theme-script";
+import { ThemeSync } from "@/components/shared/use-theme";
 import { ToastProvider } from "@/components/ui/toast";
 import { getAppUrl } from "@/lib/env";
 
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="antialiased">
         <InlineScript html={themeScript} />
+        <ThemeSync />
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>

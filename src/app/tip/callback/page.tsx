@@ -69,7 +69,7 @@ export default async function TipCallbackPage({ searchParams }: Props) {
     return (
       <MessagePage
         title="The payment didn't go through"
-        actions={<Link href={back} className={buttonVariants({ variant: "ink" })}>Try again</Link>}
+        actions={<Link href={back} className={buttonVariants({ variant: "poster" })}>Try again</Link>}
       >
         Nothing was sent to {creatorName}.
       </MessagePage>
@@ -77,7 +77,7 @@ export default async function TipCallbackPage({ searchParams }: Props) {
   }
 
   return (
-    <main className="min-h-dvh bg-hot px-4 py-8 text-ink print:min-h-0 print:bg-white print:py-0">
+    <main className="min-h-dvh bg-stage px-4 py-8 text-poster print:text-ink print:min-h-0 print:bg-white print:py-0">
       {verified.status === "COMPLETED" && <CallbackConfetti />}
       <TipReceiptCard
         receipt={{

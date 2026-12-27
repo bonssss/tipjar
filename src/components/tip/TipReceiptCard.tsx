@@ -45,8 +45,9 @@ export function TipReceiptCard({ receipt: r }: { receipt: TipReceipt }) {
         <p className="mx-auto mt-3 max-w-[44ch] text-center text-lg font-semibold">{r.thankYou}</p>
       )}
 
-      <div className="mx-auto mt-4 max-w-80 print:hidden">
-        <Azmari notes={r.refunded ? [] : [Math.round(r.amount)]} />
+      <div className="relative mx-auto mt-4 max-w-80 print:hidden">
+        <div className="absolute inset-x-0 top-0 aspect-square rounded-full bg-spot" />
+        <Azmari notes={r.refunded ? [] : [Math.round(r.amount)]} className="relative" />
       </div>
       {/* Paper stays white in both themes */}
       <div className="relative rounded-2xl bg-white p-6 text-ink">
@@ -71,10 +72,10 @@ export function TipReceiptCard({ receipt: r }: { receipt: TipReceipt }) {
       </div>
 
       <div className="mt-6 flex flex-wrap justify-center gap-3 print:hidden">
-        <Button variant="outline" className="border-ink text-ink hover:bg-ink/10" onClick={() => window.print()}>
+        <Button variant="outline" className="border-poster text-poster hover:bg-poster/10" onClick={() => window.print()}>
           <Printer className="size-4" /> Print
         </Button>
-        <Link href={r.backHref} className={buttonVariants({ variant: "ink" })}>
+        <Link href={r.backHref} className={buttonVariants({ variant: "poster" })}>
           Back to {r.creatorName}
         </Link>
       </div>
