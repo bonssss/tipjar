@@ -1,6 +1,9 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+// Run through tsx, which doesn't read .env by itself
+if (!process.env.DATABASE_URL) process.loadEnvFile();
+
 const prisma = new PrismaClient();
 
 async function hashPassword(password: string): Promise<string> {
