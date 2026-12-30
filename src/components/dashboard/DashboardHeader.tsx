@@ -1,69 +1,8 @@
-"use client";
-
-import * as React from "react";
-import Link from "next/link";
-import { ExternalLink, QrCode as QrIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/shared/copy-button";
-import { QRCodeDialog } from "@/components/shared/qr-code-dialog";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
-
-interface HeaderProps {
-  user: {
-    name: string;
-    username: string | null;
-  };
-  title: string;
-  description?: string;
-}
-
-export function DashboardHeader({ user, title, description }: HeaderProps) {
-  const [qrOpen, setQrOpen] = React.useState(false);
-  const publicUrl = typeof window !== "undefined" && user.username
-    ? `${window.location.origin}/tip/${user.username}`
-    : `https://tipjar.io/tip/${user.username || "creator"}`;
-
+export function DashboardHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="border-b border-border bg-card/80 backdrop-blur-md px-6 py-5">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-foreground tracking-tight">{title}</h1>
-          {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
-        </div>
-
-        {user.username && (
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setQrOpen(true)}
-              className="gap-1.5"
-            >
-              <QrIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span className="hidden sm:inline">My QR Code</span>
-            </Button>
-
-            <CopyButton text={publicUrl} label="Copy Tip Link" variant="outline" size="sm" />
-
-            <Link href={`/tip/${user.username}`} target="_blank">
-              <Button variant="default" size="sm" className="gap-1.5">
-                <span>Live Page</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-
-            <QRCodeDialog
-              open={qrOpen}
-              onOpenChange={setQrOpen}
-              url={publicUrl}
-              creatorName={user.name}
-              username={user.username}
-            />
-          </div>
-        )}
-      </div>
-    </div>
+    <header className="flex flex-wrap items-center justify-between gap-4 px-4 pt-8 sm:px-8">
+      <h1 className="text-4xl">{title}</h1>
+      {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+    </header>
   );
 }

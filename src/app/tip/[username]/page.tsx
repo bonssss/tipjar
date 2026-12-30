@@ -1,158 +1,99 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
 import { PublicTipPageClient } from "@/components/tip/PublicTipPageClient";
-
-export const dynamic = "force-dynamic";
+import { db } from "@/lib/db";
+import { getAppUrl } from "@/lib/env";
+import { parseAmounts } from "@/lib/utils";
 
 interface Props {
-  params: Promise<{
-    username: string;
-  }>;
+  params: Promise<{ username: string }>;
+  searchParams: Promise<{ amount?: string | string[] }>;
 }
+
+/** Exact match only. Showing anyone else here would send money to the wrong person. */
+const getProfile = cache(async (raw: string) => {
+  let username: string;
+  try {
+    username = decodeURIComponent(raw).trim().toLowerCase().replace(/^@/, "");
+  } catch {
+    return null;
+  }
+  return db.profile.findUnique({ where: { username }, include: { socialLinks: true } });
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { username } = await params;
-  const cleanUsername = decodeURIComponent(username).trim().toLowerCase();
-
-  const profile = await db.profile.findFirst({
-    where: {
-      OR: [
-        { username: cleanUsername },
-        { username: cleanUsername.replace(/^@/, "") },
-        { username: cleanUsername === "sarab" ? "sara" : cleanUsername },
-      ],
-    },
-  });
-
-  if (!profile) {
-    return {
-      title: "Creator Not Found - Tiply",
-    };
-  }
-
+  const profile = await getProfile((await params).username);
+  if (!profile) return { title: "Page not found" };
+  const title = `Tip ${profile.displayName}`;
+  const description = profile.bio || `Send ${profile.displayName} a tip on Tiply.`;
   return {
-    title: `Tip ${profile.displayName} (@${profile.username}) on Tiply`,
-    description: profile.bio || `Support ${profile.displayName} with quick, direct tips on Tiply.`,
-    openGraph: {
-      title: `Support ${profile.displayName} on Tiply`,
-      description: profile.bio || `Leave a tip and support ${profile.displayName}'s journey.`,
-      images: profile.avatarUrl ? [profile.avatarUrl] : [],
-    },
+    title,
+    description,
+    openGraph: { title, description, images: profile.avatarUrl ? [profile.avatarUrl] : [] },
   };
 }
 
-export default async function PublicTipPage({ params }: Props) {
-  const { username } = await params;
-  const cleanUsername = decodeURIComponent(username).trim().toLowerCase().replace(/^@/, "");
+export default async function PublicTipPage({ params, searchParams }: Props) {
+  const profile = await getProfile((await params).username);
+  if (!profile) notFound();
 
-  let profile = await db.profile.findFirst({
-    where: {
-      OR: [
-        { username: cleanUsername },
-        { username: cleanUsername === "sarab" ? "sara" : cleanUsername },
-      ],
-    },
-    include: {
-      socialLinks: true,
-      user: {
-        include: {
-          goals: {
-            where: { status: "ACTIVE" },
-            orderBy: { createdAt: "desc" },
-            take: 1,
-          },
-          tipsReceived: {
-            where: { status: "COMPLETED" },
-            orderBy: { createdAt: "desc" },
-            take: 15,
-          },
+  const paid = { recipientId: profile.userId, status: "COMPLETED" };
+  const [goal, tipCount, tips] = await Promise.all([
+    db.goal.findFirst({
+      where: { userId: profile.userId, status: "ACTIVE", currency: profile.currency },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.tip.count({ where: paid }),
+    profile.showSupporterWall
+      ? db.tip.findMany({ where: paid, orderBy: { createdAt: "desc" }, take: 12 })
+      : [],
+  ]);
+
+  const links = [
+    profile.website && { label: "Website", url: profile.website },
+    profile.github && { label: "GitHub", url: `https://github.com/${profile.github}` },
+    profile.twitter && { label: "X", url: `https://x.com/${profile.twitter}` },
+    profile.linkedin && { label: "LinkedIn", url: `https://www.linkedin.com/in/${profile.linkedin}` },
+    ...profile.socialLinks.map((l) => ({ label: l.label || l.platform, url: l.url })),
+  ].filter((l): l is { label: string; url: string } => !!l && /^https?:\/\//i.test(l.url));
+
+  const { amount } = await searchParams;
+  const requested = typeof amount === "string" ? parseFloat(amount) : NaN;
+
+  return (
+    <PublicTipPageClient
+      shareUrl={`${getAppUrl()}/tip/${profile.username}`}
+      initialAmount={requested >= 1 && requested <= 100_000 ? requested : null}
+      creator={{
+        username: profile.username,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        bio: profile.bio,
+        location: profile.location,
+        thankYou: profile.customTipMessage,
+        currency: profile.currency,
+        amounts: parseAmounts(profile.suggestedAmounts),
+        allowAnonymous: profile.allowAnonymous,
+        links: links.filter((l, i) => links.findIndex((o) => o.url === l.url) === i),
+        tipCount,
+        goal: goal && {
+          id: goal.id,
+          title: goal.title,
+          description: goal.description,
+          target: Number(goal.targetAmount),
+          current: Number(goal.currentAmount),
+          deadline: goal.deadline?.toISOString() ?? null,
         },
-      },
-    },
-  });
-
-  // Fallback: if username not found, try to load the first creator
-  if (!profile) {
-    profile = await db.profile.findFirst({
-      include: {
-        socialLinks: true,
-        user: {
-          include: {
-            goals: {
-              where: { status: "ACTIVE" },
-              orderBy: { createdAt: "desc" },
-              take: 1,
-            },
-            tipsReceived: {
-              where: { status: "COMPLETED" },
-              orderBy: { createdAt: "desc" },
-              take: 15,
-            },
-          },
-        },
-      },
-    });
-  }
-
-  if (!profile) {
-    notFound();
-  }
-
-  const activeGoal = profile.user.goals[0]
-    ? {
-        id: profile.user.goals[0].id,
-        title: profile.user.goals[0].title,
-        description: profile.user.goals[0].description,
-        targetAmount: profile.user.goals[0].targetAmount,
-        currentAmount: profile.user.goals[0].currentAmount,
-        currency: profile.user.goals[0].currency,
-        imageUrl: profile.user.goals[0].imageUrl,
-        deadline: profile.user.goals[0].deadline
-          ? profile.user.goals[0].deadline.toISOString()
-          : null,
-        status: profile.user.goals[0].status,
-      }
-    : null;
-
-  const recentTips = profile.user.tipsReceived.map((t) => ({
-    id: t.id,
-    supporterName: t.isAnonymous ? "Anonymous" : t.supporterName || "Supporter",
-    amount: t.amount,
-    currency: t.currency,
-    message: t.message,
-    isAnonymous: t.isAnonymous,
-    createdAt: t.createdAt.toISOString(),
-  }));
-
-  const creatorData = {
-    id: profile.userId,
-    username: profile.username,
-    displayName: profile.displayName,
-    avatarUrl: profile.avatarUrl,
-    bio: profile.bio,
-    location: profile.location,
-    website: profile.website,
-    github: profile.github,
-    linkedin: profile.linkedin,
-    twitter: profile.twitter,
-    customTipMessage: profile.customTipMessage,
-    currency: profile.currency,
-    suggestedAmounts: (profile.suggestedAmounts || "50,100,200,500")
-      .split(",")
-      .map((s) => parseFloat(s.trim()))
-      .filter((n) => !isNaN(n) && n > 0),
-    allowAnonymous: profile.allowAnonymous,
-    showSupporterWall: profile.showSupporterWall,
-    socialLinks: profile.socialLinks.map((l) => ({
-      id: l.id,
-      platform: l.platform,
-      url: l.url,
-      label: l.label,
-    })),
-    activeGoal,
-    recentTips,
-  };
-
-  return <PublicTipPageClient creator={creatorData} />;
+        tips: tips.map((t) => ({
+          id: t.id,
+          name: t.isAnonymous ? "Someone kind" : t.supporterName || "Supporter",
+          amount: Number(t.amount),
+          currency: t.currency,
+          message: t.message,
+          when: t.createdAt.toISOString(),
+        })),
+      }}
+    />
+  );
 }

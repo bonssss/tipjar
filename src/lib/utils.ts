@@ -67,7 +67,7 @@ export function formatRelativeTime(date: Date | string): string {
 }
 
 export function getInitials(name: string): string {
-  if (!name) return "TJ";
+  if (!name) return "?";
   return name
     .split(" ")
     .map((part) => part[0])
@@ -75,4 +75,13 @@ export function getInitials(name: string): string {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+}
+
+/** "50,100,200" to numbers, with a sensible default when empty. */
+export function parseAmounts(value: string | null | undefined): number[] {
+  const amounts = (value || "")
+    .split(",")
+    .map((s) => parseFloat(s))
+    .filter((n) => n > 0);
+  return amounts.length ? amounts : [50, 100, 200, 500];
 }

@@ -1,44 +1,36 @@
-import { requireAuth } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { SettingsClient } from "@/components/settings/SettingsClient";
+import { requireAuth } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { parseAmounts } from "@/lib/utils";
 
-export const metadata = {
-  title: "Settings - TipJar Dashboard",
-};
+export const metadata = { title: "Settings" };
 
 export default async function DashboardSettingsPage() {
   const session = await requireAuth();
-
-  const user = await db.user.findUnique({
-    where: { id: session.id },
-    include: { profile: true },
-  });
-
-  const profile = user?.profile;
-
-  const settingsData = {
-    currency: profile?.currency || "ETB",
-    customTipMessage: profile?.customTipMessage || null,
-    suggestedAmounts: (profile?.suggestedAmounts || "50,100,200,500")
-      .split(",")
-      .map((s) => parseFloat(s.trim()))
-      .filter((n) => !isNaN(n) && n > 0),
-    allowAnonymous: profile?.allowAnonymous ?? true,
-    showSupporterWall: profile?.showSupporterWall ?? true,
-  };
+  const user = await db.user.findUniqueOrThrow({ where: { id: session.id }, include: { profile: true } });
+  const p = user.profile;
 
   return (
-    <div className="flex-1 space-y-6 pb-16">
-      <DashboardHeader
-        user={{ name: user?.name || session.name, username: profile?.username || null }}
-        title="Settings"
-        description="Configure your tipping currency, custom messages, and account credentials"
+    <>
+      <DashboardHeader title="Settings" />
+      <SettingsClient
+        email={user.email}
+        emailVerified={session.emailVerified}
+        tips={{
+          currency: p?.currency === "USD" ? "USD" : "ETB",
+          thankYou: p?.customTipMessage ?? "",
+          amounts: parseAmounts(p?.suggestedAmounts).join(", "),
+          allowAnonymous: p?.allowAnonymous ?? true,
+          showSupporterWall: p?.showSupporterWall ?? true,
+        }}
+        payout={{
+          method: p?.payoutMethod ?? "",
+          accountName: p?.payoutAccountName ?? "",
+          accountNumber: p?.payoutAccountNumber ?? "",
+        }}
+        notifications={{ notifyTips: user.notifyTips, notifyGoals: user.notifyGoals }}
       />
-
-      <div className="px-6 max-w-7xl">
-        <SettingsClient initialSettings={settingsData} />
-      </div>
-    </div>
+    </>
   );
 }

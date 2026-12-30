@@ -1,52 +1,28 @@
 "use client";
 
-import * as React from "react";
 import { Moon, Sun } from "lucide-react";
-import { useTheme } from "./theme-provider";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useTheme } from "./use-theme";
 
-export function ThemeToggle({
-  className,
-  size = "sm",
-}: {
-  className?: string;
-  size?: "default" | "sm" | "icon";
-}) {
-  const { resolvedTheme, toggleTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) {
-    return (
-      <Button
-        variant="outline"
-        size={size === "icon" ? "icon" : "sm"}
-        className={className}
-        disabled
-      >
-        <span className="h-4 w-4" />
-      </Button>
-    );
-  }
-
+/** Drawn with `dark:` styles rather than state, so it's already right on first paint. */
+export function ThemeToggle({ className }: { className?: string }) {
+  const { isDark, toggleTheme } = useTheme();
   return (
-    <Button
+    <button
       type="button"
-      variant="outline"
-      size={size === "icon" ? "icon" : "sm"}
-      onClick={toggleTheme}
-      className={className}
-      title={resolvedTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      aria-label="Toggle theme"
-    >
-      {resolvedTheme === "dark" ? (
-        <Sun className="h-4 w-4 text-amber-400" />
-      ) : (
-        <Moon className="h-4 w-4 text-stone-700" />
+      role="switch"
+      aria-checked={isDark}
+      aria-label="Dark theme"
+      title="Light or dark"
+      onClick={(e) => toggleTheme(e.currentTarget)}
+      className={cn(
+        "relative h-9 w-16 shrink-0 cursor-pointer rounded-full border-2 border-ink bg-sun text-ink dark:border-violet dark:bg-violet",
+        className
       )}
-    </Button>
+    >
+      <Sun className="absolute top-1/2 right-1.5 size-4 -translate-y-1/2 dark:hidden" />
+      <Moon className="absolute top-1/2 left-1.5 hidden size-4 -translate-y-1/2 dark:block" />
+      <span className="absolute top-1 left-1 size-6 rounded-full bg-ink transition-transform dark:translate-x-7" />
+    </button>
   );
 }

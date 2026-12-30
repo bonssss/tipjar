@@ -1,305 +1,134 @@
 "use server";
 
+import { refresh, revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { CreateTipSchema, ProcessPaymentSchema } from "@/lib/validations/tip";
-import { getPaymentProvider } from "@/lib/payments/provider";
-import { getSession } from "@/lib/auth";
-import { revalidatePath } from "next/cache";
+import { getSession, requireAuth } from "@/lib/auth";
+import { isMockPaymentsEnabled } from "@/lib/env";
+import { getActiveProvider } from "@/lib/payments/provider";
+import { createReference } from "@/lib/payments/reference";
+import { settlePayment, verifyByReference } from "@/lib/payments/settle";
+import { allowRequest, getClientIp, TOO_MANY } from "@/lib/rate-limit";
+import { CreateTipSchema, ReferenceSchema } from "@/lib/validations/tip";
 
-export async function createTipAction(data: unknown) {
+type CreateTipResult = { success: true; checkoutUrl: string } | { success: false; error: string };
+
+export async function createTipAction(data: unknown): Promise<CreateTipResult> {
+  const validated = CreateTipSchema.safeParse(data);
+  if (!validated.success) return { success: false, error: validated.error.issues[0].message };
+  const input = validated.data;
+
   try {
-    const validated = CreateTipSchema.safeParse(data);
-    if (!validated.success) {
-      return {
-        success: false,
-        error: validated.error.issues[0]?.message || "Invalid tip parameters",
-      };
+    if (!(await allowRequest(`tip:${await getClientIp()}`, 20, 600))) {
+      return { success: false, error: TOO_MANY };
     }
 
-    const {
-      recipientUsername,
-      amount,
-      currency,
-      supporterName,
-      supporterEmail,
-      message,
-      isAnonymous,
-      goalId,
-      paymentMethod,
-    } = validated.data;
+    const creator = await db.profile.findUnique({ where: { username: input.recipientUsername } });
+    if (!creator) return { success: false, error: "This creator's page no longer exists." };
 
-    // Find recipient profile
-    const recipientProfile = await db.profile.findUnique({
-      where: { username: recipientUsername },
-      include: { user: true },
-    });
-
-    if (!recipientProfile) {
-      return { success: false, error: "Creator not found" };
-    }
-
-    // Check optional logged-in sender
     const session = await getSession();
+    const isAnonymous = input.isAnonymous && creator.allowAnonymous;
+    const isSelf = session?.id === creator.userId;
+    const sender = session && !isSelf ? session : null;
 
-    // Verify goal if provided
-    let verifiedGoalId: string | null = null;
-    if (goalId) {
-      const goal = await db.goal.findUnique({
-        where: { id: goalId },
-      });
-      if (goal && goal.userId === recipientProfile.userId) {
-        verifiedGoalId = goal.id;
-      }
-    }
-
-    // Resolve supporter identity (never default to recipient creator if self-testing)
-    const isSelfTipping = session?.id === recipientProfile.userId;
-    const finalSupporterName = isAnonymous
-      ? "Anonymous"
-      : supporterName && supporterName.trim().length > 0
-      ? supporterName.trim()
-      : session && !isSelfTipping
-      ? session.name
-      : "Supporter";
-
-    const finalSupporterEmail = isAnonymous
-      ? null
-      : supporterEmail && supporterEmail.trim().length > 0
-      ? supporterEmail.trim()
-      : session && !isSelfTipping
-      ? session.email
+    const goal = input.goalId
+      ? await db.goal.findFirst({
+          where: {
+            id: input.goalId,
+            userId: creator.userId,
+            status: "ACTIVE",
+            currency: creator.currency,
+          },
+        })
       : null;
 
-    // Create pending tip
+    const supporterName = isAnonymous ? "Anonymous" : input.supporterName || sender?.name || "Supporter";
+    const supporterEmail = isAnonymous ? null : input.supporterEmail || sender?.email || null;
+    const provider = getActiveProvider();
+    const transactionReference = createReference();
+
     const tip = await db.tip.create({
       data: {
-        recipientId: recipientProfile.userId,
-        senderId: isSelfTipping ? null : (session ? session.id : null),
-        supporterName: finalSupporterName,
-        supporterEmail: finalSupporterEmail,
-        amount,
-        currency,
-        message: message?.trim() || null,
+        recipientId: creator.userId,
+        senderId: isAnonymous ? null : sender?.id,
+        supporterName,
+        supporterEmail,
+        amount: input.amount,
+        currency: creator.currency,
+        message: input.message || null,
         isAnonymous,
-        status: "PENDING",
-        goalId: verifiedGoalId,
-      },
-    });
-
-    // Initiate payment through payment abstraction
-    const isMock = paymentMethod?.toLowerCase() === "mock";
-    const providerName = isMock ? "MOCK_PAY" : "CHAPA";
-    const provider = getPaymentProvider(providerName);
-    const initiationResult = await provider.initiatePayment({
-      tipId: tip.id,
-      amount,
-      currency,
-      supporterName: tip.supporterName,
-      supporterEmail: tip.supporterEmail,
-      paymentMethod,
-      metadata: {
-        recipientUsername,
-        recipientDisplayName: recipientProfile.displayName,
-        goalId: verifiedGoalId,
-      },
-    });
-
-    if (!initiationResult.success && !initiationResult.checkoutUrl && providerName === "CHAPA") {
-      return {
-        success: false,
-        error: initiationResult.message || "Failed to initialize payment with Chapa",
-      };
-    }
-
-    return {
-      success: true,
-      tipId: tip.id,
-      transactionReference: initiationResult.transactionReference,
-      amount,
-      currency,
-      creatorName: recipientProfile.displayName,
-      creatorUsername: recipientProfile.username,
-      paymentMethod,
-      provider: providerName,
-      checkoutUrl: initiationResult.checkoutUrl,
-    };
-  } catch (err: unknown) {
-    console.error("Create tip error:", err);
-    return { success: false, error: "Failed to initiate tip payment" };
-  }
-}
-
-export async function processPaymentAction(data: unknown) {
-  try {
-    const validated = ProcessPaymentSchema.safeParse(data);
-    if (!validated.success) {
-      return {
-        success: false,
-        error: validated.error.issues[0]?.message || "Invalid payment data",
-      };
-    }
-
-    const { transactionReference, simulateOutcome, provider: requestedProvider } = validated.data;
-
-    // Determine payment provider from DB or request
-    const existingPayment = await db.payment.findUnique({
-      where: { transactionReference },
-      select: { provider: true },
-    });
-
-    const providerName = requestedProvider || existingPayment?.provider || "CHAPA";
-    const provider = getPaymentProvider(providerName);
-    const result = await provider.verifyPayment({
-      transactionReference,
-      simulateOutcome,
-    });
-
-    // Fetch refreshed tip & creator details
-    const payment = await db.payment.findUnique({
-      where: { transactionReference },
-      include: {
-        tip: {
-          include: {
-            recipient: {
-              include: { profile: true },
-            },
-            goal: true,
+        goalId: goal?.id,
+        payment: {
+          create: {
+            provider: provider.name,
+            transactionReference,
+            amount: input.amount,
+            currency: creator.currency,
+            paymentMethod: provider.name === "CHAPA" ? "Chapa" : "Test payment",
           },
         },
       },
+      include: { payment: true },
     });
 
-    if (payment?.tip.recipient.profile?.username) {
-      try {
-        revalidatePath(`/tip/${payment.tip.recipient.profile.username}`);
-        revalidatePath("/dashboard");
-        revalidatePath("/dashboard/tips");
-        revalidatePath("/dashboard/goals");
-        revalidatePath("/dashboard/analytics");
-      } catch {
-        // Safe to ignore if outside Next.js request context (e.g. CLI script or webhook test)
-      }
+    const checkout = await provider.createCheckout({
+      transactionReference,
+      amount: input.amount,
+      currency: creator.currency,
+      creatorName: creator.displayName,
+      supporterName: isAnonymous ? null : supporterName,
+      supporterEmail,
+    });
+
+    if (!checkout.ok) {
+      await settlePayment(tip.payment!.id, { status: "FAILED" });
+      return { success: false, error: checkout.message };
     }
-
-    let meta: Record<string, any> = {};
-    try {
-      meta = JSON.parse(payment?.providerMetadata || "{}");
-    } catch {}
-
-    const rawData = (result.rawResponse as any)?.data || meta.chapaResponse?.data;
-    const chapaRef =
-      rawData?.chapa_reference ||
-      `HC${result.transactionReference.replace(/[^A-Za-z0-9]/g, "").slice(-10)}`;
-    const phone = rawData?.customer?.phone_number || "251922222222";
-    const amountVal = result.amount || payment?.amount || 100;
-    const charge = rawData?.service_fee
-      ? +(rawData.service_fee / 100).toFixed(2)
-      : +(amountVal * 0.0288).toFixed(2);
-
-    return {
-      success: result.success,
-      status: result.status,
-      transactionReference: result.transactionReference,
-      chapaReference: chapaRef,
-      amount: amountVal,
-      charge,
-      currency: result.currency || payment?.currency || "ETB",
-      creatorName: payment?.tip.recipient.profile?.displayName || "Creator",
-      creatorUsername: payment?.tip.recipient.profile?.username,
-      creatorAvatarUrl: payment?.tip.recipient.profile?.avatarUrl,
-      paymentMethod: payment?.paymentMethod || "test",
-      provider: payment?.provider || "CHAPA",
-      message: result.message,
-      supporterName: payment?.tip.supporterName || "N/A",
-      supporterPhone: phone,
-      supporterEmail: payment?.tip.supporterEmail || "N/A",
-      tipMessage: payment?.tip.message,
-      goalTitle: payment?.tip.goal?.title,
-      paidAt: result.paidAt ? result.paidAt.toISOString() : (payment?.updatedAt?.toISOString() || new Date().toISOString()),
-      merchantName: "Bons DEv",
-      merchantTin: "1234567890",
-      merchantPhone: "251938756685",
-      merchantAddress: "Test Address",
-    };
-  } catch (err: unknown) {
-    console.error("Process payment error:", err);
-    return { success: false, error: "Payment verification failed" };
+    return { success: true, checkoutUrl: checkout.checkoutUrl };
+  } catch (err) {
+    console.error("Create tip error:", err);
+    return { success: false, error: "We couldn't start the payment. Try again." };
   }
 }
 
-export async function syncPendingTransactionsAction(): Promise<{
-  success: boolean;
-  error?: string;
-  updatedCount: number;
-  updatedRefs: string[];
-  message?: string;
-}> {
-  try {
-    const session = await getSession();
-    if (!session) {
-      return { success: false, error: "Unauthorized", updatedCount: 0, updatedRefs: [] };
-    }
+/** Test checkout only. Refuses real payments, and refuses everything in production. */
+export async function simulatePaymentAction(reference: unknown, succeed: boolean) {
+  const ref = ReferenceSchema.safeParse(reference);
+  if (!isMockPaymentsEnabled() || !ref.success) return { success: false };
 
-    const pendingPayments = await db.payment.findMany({
-      where: {
-        status: "PENDING",
-        tip: { recipientId: session.id },
-      },
-      include: { tip: true },
-      take: 10,
-      orderBy: { createdAt: "desc" },
-    });
+  const payment = await db.payment.findUnique({ where: { transactionReference: ref.data } });
+  if (!payment || payment.provider !== "MOCK_PAY") return { success: false };
 
-    // Parallelize verification of all pending payments simultaneously
-    const checkPromises = pendingPayments.map(async (payment) => {
-      try {
-        const provider = getPaymentProvider(payment.provider);
-        const result = await provider.verifyPayment({
-          transactionReference: payment.transactionReference,
-        });
-        return {
-          ref: payment.transactionReference,
-          isCompleted: result.success && result.status === "COMPLETED",
-        };
-      } catch (e) {
-        console.warn(`Failed to verify ${payment.transactionReference}:`, e);
-        return { ref: payment.transactionReference, isCompleted: false };
-      }
-    });
-
-    const settled = await Promise.allSettled(checkPromises);
-    let updatedCount = 0;
-    const updatedRefs: string[] = [];
-
-    for (const outcome of settled) {
-      if (outcome.status === "fulfilled" && outcome.value.isCompleted) {
-        updatedCount++;
-        updatedRefs.push(outcome.value.ref);
-      }
-    }
-
-    if (updatedCount > 0) {
-      try {
-        revalidatePath("/dashboard");
-        revalidatePath("/dashboard/tips");
-        revalidatePath("/dashboard/goals");
-        revalidatePath("/dashboard/analytics");
-      } catch {}
-    }
-
-    return {
-      success: true,
-      updatedCount,
-      updatedRefs,
-      message:
-        updatedCount > 0
-          ? `Successfully verified and confirmed ${updatedCount} transaction${updatedCount > 1 ? "s" : ""}!`
-          : "All pending transactions were checked. No new confirmed payments found.",
-    };
-  } catch (err: unknown) {
-    console.error("Sync pending transactions error:", err);
-    return { success: false, error: "Failed to sync transactions", updatedCount: 0, updatedRefs: [] };
-  }
+  await settlePayment(payment.id, {
+    status: succeed === true ? "COMPLETED" : "FAILED",
+    amount: Number(payment.amount),
+    currency: payment.currency,
+  });
+  return { success: true };
 }
 
+/** Asks Chapa about the signed-in creator's recent unfinished payments. */
+export async function syncPendingTransactionsAction(): Promise<{ checked: number; updated: number }> {
+  const session = await requireAuth();
+  if (!(await allowRequest(`sync:${session.id}`, 20, 60))) return { checked: 0, updated: 0 };
 
+  const pending = await db.payment.findMany({
+    where: {
+      status: "PENDING",
+      provider: "CHAPA",
+      tip: { recipientId: session.id },
+      // Chapa checkouts expire after a day
+      createdAt: { gt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) },
+    },
+    select: { transactionReference: true },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  });
+
+  const results = await Promise.all(pending.map((p) => verifyByReference(p.transactionReference)));
+  const updated = results.filter((r) => r?.changed).length;
+  if (updated > 0) {
+    if (session.username) revalidatePath(`/tip/${session.username}`);
+    refresh();
+  }
+  return { checked: pending.length, updated };
+}

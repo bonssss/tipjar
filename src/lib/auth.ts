@@ -1,19 +1,13 @@
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
-import { cookies } from "next/headers";
 import { db } from "./db";
+import { getAuthSecret, isAdminEmail } from "./env";
 
-const JWT_SECRET = process.env.AUTH_SECRET || "tipjar-ultra-secure-jwt-secret-key-32-chars-minimum-2026";
-const encodedKey = new TextEncoder().encode(JWT_SECRET);
 const COOKIE_NAME = "tipjar_session";
-
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  name: string;
-  username?: string;
-  [key: string]: unknown;
-}
+const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
 export interface SessionUser {
   id: string;
@@ -21,86 +15,77 @@ export interface SessionUser {
   name: string;
   username: string | null;
   avatarUrl: string | null;
+  emailVerified: boolean;
+  isAdmin: boolean;
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = await bcrypt.genSalt(10);
-  return bcrypt.hash(password, salt);
-}
+const getKey = () => new TextEncoder().encode(getAuthSecret());
 
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
-}
+export const hashPassword = (password: string) => bcrypt.hash(password, 10);
+export const verifyPassword = (password: string, hash: string) => bcrypt.compare(password, hash);
 
-export async function createSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT(payload)
+export async function startSession(user: { id: string; tokenVersion: number }): Promise<void> {
+  const token = await new SignJWT({ userId: user.id, tv: user.tokenVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(encodedKey);
-}
+    .setExpirationTime(`${SESSION_SECONDS}s`)
+    .sign(getKey());
 
-export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, encodedKey, {
-      algorithms: ["HS256"],
-    });
-    return payload as unknown as SessionPayload;
-  } catch {
-    return null;
-  }
-}
-
-export async function setSessionCookie(token: string): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.set(COOKIE_NAME, token, {
+  (await cookies()).set(COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 7 * 24 * 60 * 60, // 7 days
+    maxAge: SESSION_SECONDS,
   });
 }
 
 export async function clearSessionCookie(): Promise<void> {
-  const cookieStore = await cookies();
-  cookieStore.delete(COOKIE_NAME);
+  (await cookies()).delete(COOKIE_NAME);
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+/** Cached per request, so layouts and pages share one lookup. */
+export const getSession = cache(async (): Promise<SessionUser | null> => {
+  const token = (await cookies()).get(COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  // Outside the try block: a bad AUTH_SECRET should be loud, not a silent logout
+  const key = getKey();
+  let userId: string;
+  let version: number;
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(COOKIE_NAME)?.value;
-    if (!token) return null;
-
-    const payload = await verifySessionToken(token);
-    if (!payload?.userId) return null;
-
-    const user = await db.user.findUnique({
-      where: { id: payload.userId },
-      include: { profile: true },
-    });
-
-    if (!user) return null;
-
-    return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      username: user.profile?.username ?? null,
-      avatarUrl: user.profile?.avatarUrl ?? null,
-    };
+    const { payload } = await jwtVerify(token, key, { algorithms: ["HS256"] });
+    if (typeof payload.userId !== "string") return null;
+    userId = payload.userId;
+    version = typeof payload.tv === "number" ? payload.tv : 0;
   } catch {
     return null;
   }
-}
 
-import { redirect } from "next/navigation";
+  const user = await db.user.findUnique({ where: { id: userId }, include: { profile: true } });
+  if (!user || user.tokenVersion !== version) return null;
+
+  const emailVerified = user.emailVerifiedAt !== null;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    username: user.profile?.username ?? null,
+    avatarUrl: user.profile?.avatarUrl ?? null,
+    emailVerified,
+    // Verified only: otherwise anyone could register an admin address
+    isAdmin: emailVerified && isAdminEmail(user.email),
+  };
+});
 
 export async function requireAuth(): Promise<SessionUser> {
   const session = await getSession();
-  if (!session) {
-    redirect("/login");
-  }
+  if (!session) redirect("/login");
+  return session;
+}
+
+export async function requireAdmin(): Promise<SessionUser> {
+  const session = await requireAuth();
+  if (!session.isAdmin) notFound();
   return session;
 }
