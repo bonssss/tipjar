@@ -64,7 +64,7 @@ With `PAYMENTS_MOCK="true"`, tips go to a fake checkout where you choose whether
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server on http://localhost:3000 |
-| `npm run dev:https` | The same on https://localhost:3000, which Chapa needs to send people back |
+| `npm run dev:https` | The same on https://localhost:3000, which Chapa v2 keys (`CHAPA_`) need to send people back |
 | `npm run build`, `npm start` | Production build, then run it |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript |

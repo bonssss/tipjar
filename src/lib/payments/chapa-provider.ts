@@ -22,12 +22,13 @@ export class ChapaPaymentProvider implements PaymentProvider {
     const key = getSecretKey();
     const v2 = key.startsWith("CHAPA_");
 
-    // Chapa only accepts https return addresses. On plain http, leave them out:
-    // the supporter stays on Chapa's receipt instead of landing on a broken page.
+    // v2 keys only accept https return addresses. On plain http, leave it out:
+    // the supporter stays on Chapa's receipt. v1 keys accept http too.
     const base = getAppUrl();
     const isHttps = base.startsWith("https://");
-    if (!isHttps) console.warn("Chapa can't return to an http address. Use `npm run dev:https` to test the full flow.");
-    const returnUrl = isHttps ? { return_url: `${base}/tip/callback?tx_ref=${params.transactionReference}` } : {};
+    const canReturn = isHttps || !v2;
+    if (!canReturn) console.warn("Chapa v2 can't return to an http address. Use `npm run dev:https` to test the full flow.");
+    const returnUrl = canReturn ? { return_url: `${base}/tip/callback?tx_ref=${params.transactionReference}` } : {};
 
     const [firstName, ...rest] = (params.supporterName || "Supporter").trim().split(/\s+/);
     const customer = {

@@ -58,7 +58,7 @@ This takes it out of the creator's balance and goal. If the money was already pa
 2. Run `npm run dev:https` and open https://localhost:3000. The certificate is made on your computer, so the browser warns you the first time: choose Advanced, then Proceed.
 3. Send a tip and pay with Chapa's test details.
 
-On plain `http`, payments still work, but you stay on Chapa's receipt because Chapa only returns people to `https` addresses. Webhooks can't reach your computer, so the return page and the dashboard do the checking instead.
+On plain `http` (`npm run dev`), v1 keys (`CHASECK_`) are still given a return address. With v2 keys (`CHAPA_`) you stay on Chapa's receipt, because v2 only accepts `https` return addresses. Webhooks can't reach your computer, so the return page and the dashboard do the checking instead.
 
 `CHAPA_...` keys use Chapa's v2 API and `CHASECK_...` keys use v1. The app picks the right one from the key.
 
